@@ -58,7 +58,7 @@ func (v *Value) reformat(p Path) error {
 		return nil
 	}
 	var before []byte
-	trailing := false
+	var trailing bool
 	if parent.Obj != nil {
 		i := parent.Obj.index(p[len(p)-1])
 		before, trailing = parent.Obj.Members[i].Name.Before, parent.Obj.Trailing
@@ -259,7 +259,7 @@ func breakLen(b []byte, k int) int {
 // to nl, so that inserted text matches the document.
 func (v *Value) setNewline(nl []byte) {
 	fix := func(b []byte) []byte {
-		if bytes.IndexAny(b, "\r\n") < 0 {
+		if !bytes.ContainsAny(b, "\r\n") {
 			return b
 		}
 		var out []byte

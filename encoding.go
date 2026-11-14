@@ -74,20 +74,21 @@ func encodeText(text []byte, enc textEncoding) []byte {
 		return text
 	}
 	out := make([]byte, 0, 2+2*len(text))
-	put := func(u uint16) {
+	put := func(u rune) { // a UTF-16 code unit, at most 0xFFFF
+		lo, hi := byte(u&0xFF), byte(u>>8&0xFF)
 		if enc == encUTF16LE {
-			out = append(out, byte(u), byte(u>>8))
+			out = append(out, lo, hi)
 		} else {
-			out = append(out, byte(u>>8), byte(u))
+			out = append(out, hi, lo)
 		}
 	}
 	put(0xFEFF)
 	for _, r := range string(text) {
 		if r1, r2 := utf16.EncodeRune(r); r1 != utf8.RuneError {
-			put(uint16(r1))
-			put(uint16(r2))
+			put(r1)
+			put(r2)
 		} else {
-			put(uint16(r))
+			put(r)
 		}
 	}
 	return out

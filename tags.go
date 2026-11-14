@@ -33,7 +33,7 @@ func checkStruct(v reflect.Value, path jwcc.Path, src *sources, required, secret
 		if required && m.required && from.Kind == FromDefault && !src.setBelow(p) {
 			return src.errorAt(path, p, ErrRequired)
 		}
-		if len(m.enum) > 0 && !(from.Kind == FromDefault && fv.IsZero()) {
+		if len(m.enum) > 0 && (from.Kind != FromDefault || !fv.IsZero()) {
 			text := formatLeaf(fv)
 			if !slices.Contains(m.enum, text) {
 				msg := fmt.Errorf("%w: %q is not one of %s", ErrEnum, text, strings.Join(m.enum, ", "))

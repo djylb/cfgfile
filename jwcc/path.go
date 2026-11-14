@@ -30,7 +30,7 @@ func ParsePath(s string) (Path, error) {
 				}
 				var name string
 				if err := json.Unmarshal([]byte(s[j:end+1]), &name); err != nil {
-					return nil, fmt.Errorf("jwcc: bad path %q: %v", s, err)
+					return nil, fmt.Errorf("jwcc: bad path %q: %w", s, err)
 				}
 				p = append(p, name)
 				i = end + 2
@@ -94,7 +94,7 @@ func (p Path) String() string {
 }
 
 func isDigits(s string) bool {
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if s[i] < '0' || s[i] > '9' {
 			return false
 		}
@@ -106,9 +106,9 @@ func plainName(s string) bool {
 	if s == "" {
 		return false
 	}
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		c := s[i]
-		if !(c == '_' || c == '-' || c == '$' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+		if c != '_' && c != '-' && c != '$' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
 			return false
 		}
 	}
@@ -130,6 +130,6 @@ func quote(s string) []byte {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s)
+	_ = enc.Encode(s) //nolint:errchkjson // encoding a string cannot fail
 	return []byte(strings.TrimSuffix(b.String(), "\n"))
 }

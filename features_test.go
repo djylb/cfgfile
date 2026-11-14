@@ -19,14 +19,14 @@ import (
 )
 
 type App struct {
-	Name     string           `json:"name" doc:"service name"`
-	DataDir  cfgfile.FilePath `json:"data_dir" doc:"data directory, relative to this file"`
+	Name     string           `doc:"service name"                          json:"name"`
+	DataDir  cfgfile.FilePath `doc:"data directory, relative to this file" json:"data_dir"`
 	Dirs     []cfgfile.FilePath
 	Password string           `json:"password" secret:"true"`
-	Timeout  cfgfile.Duration `json:"timeout" env:"-"`
-	Internal int              `json:"internal" flag:"-"`
+	Timeout  cfgfile.Duration `env:"-"         json:"timeout"`
+	Internal int              `flag:"-"        json:"internal"`
 	DB       struct {
-		Host string `json:"host" doc:"database host"`
+		Host string `doc:"database host" json:"host"`
 		Port int    `json:"port"`
 	} `json:"db"`
 }
@@ -128,12 +128,15 @@ func TestSecretsAndTags(t *testing.T) {
 	if r.Value.Password != "s3cret" || r.Value.Timeout != cfgfile.Duration(5*time.Second) || r.Value.Internal != 7 {
 		t.Fatalf("%+v", r.Value)
 	}
-	b, _ := json.Marshal(cfgfile.Redacted(&r.Value))
+	b, err := json.Marshal(cfgfile.Redacted(&r.Value))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(b), "s3cret") || !strings.Contains(string(b), `"password":"[redacted]"`) {
 		t.Fatalf("%s", b)
 	}
 	o.LookupEnv = envOf(map[string]string{"A_PASSWORD_FILE": pw, "A_PASSWORD": "x"})
-	if _, err := cfgfile.Load[App]("", o); err == nil || !strings.Contains(err.Error(), "both") {
+	if _, err = cfgfile.Load[App]("", o); err == nil || !strings.Contains(err.Error(), "both") {
 		t.Fatal(err)
 	}
 	type sec struct {
@@ -153,7 +156,7 @@ func TestSecretsAndTags(t *testing.T) {
 	if flags.Lookup("internal") != nil || flags.Lookup("password").DefValue != "" || flags.Lookup("db.port").DefValue != "5432" || flags.Lookup("db.host").Usage != "database host" {
 		t.Fatal("flag definitions")
 	}
-	if _, err := cfgfile.Load[App]("", &cfgfile.Options{Flags: flags}); err == nil {
+	if _, err = cfgfile.Load[App]("", &cfgfile.Options{Flags: flags}); err == nil {
 		t.Fatal("unparsed flags accepted")
 	}
 	must(t, flags.Parse([]string{"-db.port=1", "-name", "n"}))
@@ -242,7 +245,7 @@ func TestFinalReviewFixes(t *testing.T) {
 		Pin int `json:"pin"`
 	}
 	type sec struct {
-		Pin   int   `json:"pin" secret:"true"`
+		Pin   int   `json:"pin"   secret:"true"`
 		Creds creds `json:"creds" secret:"true"`
 	}
 	for _, in := range []string{`{"pin": 123456789012345678901234}`, `{"creds": {"pin": 123456789012345678901234}}`, `{"pin": "x"}`} {
@@ -310,10 +313,10 @@ type withCreds struct {
 func (w *withCreds) Defaults() { w.Creds.Pass = "hunter2" }
 
 type tagged struct {
-	Name  string `json:"name" required:"true"`
-	Mode  string `json:"mode" enum:"fast,safe"`
-	Level int    `json:"level" enum:"1,2,3"`
-	Key   string `json:"key" secret:"true" enum:"a,b"`
+	Name  string `json:"name"      required:"true"`
+	Mode  string `enum:"fast,safe" json:"mode"`
+	Level int    `enum:"1,2,3"     json:"level"`
+	Key   string `enum:"a,b"       json:"key"      secret:"true"`
 	Sub   struct {
 		Host string `json:"host" required:"true"`
 	} `json:"sub" required:"true"`

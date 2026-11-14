@@ -101,6 +101,8 @@ func (p *parser) errf(format string, args ...any) *SyntaxError {
 	return &SyntaxError{Offset: p.pos, Line: l, Column: c, Path: append(Path(nil), p.path...), Msg: msg}
 }
 
+const curlyQuote = "curly quote"
+
 // lookalikes are characters that input methods produce in place of JSON
 // punctuation. They are reported by name, never accepted.
 var lookalikes = map[rune]struct{ name, use string }{
@@ -108,10 +110,10 @@ var lookalikes = map[rune]struct{ name, use string }{
 	'，':      {"full-width comma", ","},
 	'、':      {"ideographic comma", ","},
 	'；':      {"full-width semicolon", ","},
-	'“':      {"curly quote", `"`},
-	'”':      {"curly quote", `"`},
-	'‘':      {"curly quote", `"`},
-	'’':      {"curly quote", `"`},
+	'“':      {curlyQuote, `"`},
+	'”':      {curlyQuote, `"`},
+	'‘':      {curlyQuote, `"`},
+	'’':      {curlyQuote, `"`},
 	'＂':      {"full-width quote", `"`},
 	'｛':      {"full-width brace", "{"},
 	'｝':      {"full-width brace", "}"},
@@ -247,7 +249,7 @@ func (p *parser) object(v *Value) error {
 			return p.errf("unexpected %s, want a member name", p.desc())
 		}
 		m.Name.Start = p.pos
-		if err := p.str(&m.Name); err != nil {
+		if err = p.str(&m.Name); err != nil {
 			return err
 		}
 		m.Name.End = p.pos
@@ -305,7 +307,7 @@ func (p *parser) array(v *Value) error {
 		}
 		e := Value{Before: ex}
 		p.path = append(p.path, itoa(len(a.Elems)))
-		if err := p.bare(&e); err != nil {
+		if err = p.bare(&e); err != nil {
 			return err
 		}
 		if e.After, err = p.extra(); err != nil {
@@ -353,7 +355,7 @@ func (p *parser) str(v *Value) error {
 					return p.errf("unterminated string")
 				}
 				for _, h := range p.data[p.pos+2 : p.pos+6] {
-					if !(h >= '0' && h <= '9' || h >= 'a' && h <= 'f' || h >= 'A' && h <= 'F') {
+					if (h < '0' || h > '9') && (h < 'a' || h > 'f') && (h < 'A' || h > 'F') {
 						return p.errf("invalid \\u escape")
 					}
 				}

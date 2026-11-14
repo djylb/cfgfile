@@ -58,10 +58,10 @@ func readCurrent(path string, s snapshot, o *Options) ([]byte, error) {
 // If only the final directory sync fails, the file has been replaced and
 // the error wraps ErrNotDurable.
 func WriteFile(path string, data []byte, perm fs.FileMode) (err error) {
-	if fi, err := os.Lstat(path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
-		target, err := filepath.EvalSymlinks(path)
-		if err != nil {
-			return err
+	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		target, rerr := filepath.EvalSymlinks(path)
+		if rerr != nil {
+			return rerr
 		}
 		path = target
 	}
@@ -69,7 +69,7 @@ func WriteFile(path string, data []byte, perm fs.FileMode) (err error) {
 	if dir == "" {
 		dir = "."
 	}
-	if st, err := os.Stat(path); err == nil {
+	if st, serr := os.Stat(path); serr == nil {
 		perm = st.Mode().Perm()
 	}
 	f, err := os.CreateTemp(dir, "."+base+".tmp-*")
@@ -84,7 +84,7 @@ func WriteFile(path string, data []byte, perm fs.FileMode) (err error) {
 	if _, err = f.Write(data); err != nil {
 		return err
 	}
-	if err = f.Chmod(perm); err != nil && runtime.GOOS != "windows" && runtime.GOOS != "plan9" {
+	if err = f.Chmod(perm); err != nil && runtime.GOOS != goosWindows && runtime.GOOS != goosPlan9 {
 		return err
 	}
 	if err = f.Sync(); err != nil {
@@ -104,7 +104,7 @@ func WriteFile(path string, data []byte, perm fs.FileMode) (err error) {
 
 func syncDir(dir string) error {
 	switch runtime.GOOS {
-	case "windows", "plan9", "js", "wasip1":
+	case goosWindows, goosPlan9, "js", "wasip1":
 		return nil // directories cannot be synced; rename is durable or best effort
 	}
 	d, err := os.Open(dir)
@@ -215,7 +215,7 @@ func update[T any](path string, snap snapshot, o *Options, fn func(doc *jwcc.Val
 	if err != nil {
 		return nil, err
 	}
-	if err := fn(doc); err != nil {
+	if err = fn(doc); err != nil {
 		return nil, err
 	}
 	text := doc.Pack()
@@ -223,7 +223,7 @@ func update[T any](path string, snap snapshot, o *Options, fn func(doc *jwcc.Val
 	if d, ok := any(&t).(Defaulter); ok {
 		d.Defaults()
 	}
-	if err := decode(path, text, &t, o, nil); err != nil {
+	if err = decode(path, text, &t, o, nil); err != nil {
 		return nil, err
 	}
 	tags := sources{file: path, text: text}
@@ -232,16 +232,16 @@ func update[T any](path string, snap snapshot, o *Options, fn func(doc *jwcc.Val
 	}
 	// Required members may come from flags or the environment, which
 	// writing does not apply; enum values are checked here.
-	if err := checkTags(reflect.ValueOf(&t).Elem(), &tags, false); err != nil {
+	if err = checkTags(reflect.ValueOf(&t).Elem(), &tags, false); err != nil {
 		return nil, err
 	}
 	if v, ok := any(&t).(Validator); ok {
-		if err := v.Validate(); err != nil {
+		if err = v.Validate(); err != nil {
 			return nil, &Error{File: path, Err: err}
 		}
 	}
 	if snap.exists && ver < o.Version {
-		if err := backup(path, data, ver); err != nil {
+		if err = backup(path, data, ver); err != nil {
 			return nil, err
 		}
 	}
@@ -271,9 +271,7 @@ func saveEdits[T any](path string, o *Options, v, loaded *T, overrides []jwcc.Pa
 	var changed []string
 	var keep []jwcc.Path
 	for _, p := range overrides {
-		a, _ := valueAt(want, p)
-		b, _ := valueAt(was, p)
-		if reflect.DeepEqual(a, b) {
+		if reflect.DeepEqual(valueAt(want, p), valueAt(was, p)) {
 			keep = append(keep, p)
 		} else {
 			changed = append(changed, p.String())
@@ -311,18 +309,18 @@ func saveEdits[T any](path string, o *Options, v, loaded *T, overrides []jwcc.Pa
 	}, nil
 }
 
-// valueAt returns the value at p in a generic tree.
-func valueAt(tree any, p jwcc.Path) (any, bool) {
+// valueAt returns the value at p in a generic tree, nil if there is none.
+func valueAt(tree any, p jwcc.Path) any {
 	for _, k := range p {
 		m, ok := tree.(map[string]any)
 		if !ok {
-			return nil, false
+			return nil
 		}
 		if tree, ok = m[k]; !ok {
-			return nil, false
+			return nil
 		}
 	}
-	return tree, true
+	return tree
 }
 
 // toTree converts v to the generic form encoding/json decodes to, with
@@ -332,7 +330,7 @@ func toTree(v reflect.Value, redact bool) (any, error) {
 	t := v.Type()
 	if t.Kind() == reflect.Pointer && !opaque(t) && t.Elem().Kind() == reflect.Struct && !opaque(t.Elem()) {
 		if v.IsNil() {
-			return nil, nil
+			return nil, nil //nolint:nilnil // a nil pointer is the tree's JSON null
 		}
 		return toTree(v.Elem(), redact)
 	}

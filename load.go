@@ -128,11 +128,11 @@ type Validator interface{ Validate() error }
 // Result is the outcome of Load.
 type Result[T any] struct {
 	Value T
-	// Exists reports that the file was found.
-	Exists bool
 	// FileVersion is the version found in the file (0 without a file or
 	// when unversioned).
 	FileVersion int
+	// Exists reports that the file was found.
+	Exists bool
 	// Migrated reports that migrations ran; Persisted that the result was
 	// written back.
 	Migrated, Persisted bool
@@ -169,14 +169,14 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// msgErr is a message with an optional cause for errors.Is.
-type msgErr struct {
+// msgError is a message with an optional cause for errors.Is.
+type msgError struct {
 	msg string
 	err error
 }
 
-func (e *msgErr) Error() string { return e.msg }
-func (e *msgErr) Unwrap() error { return e.err }
+func (e *msgError) Error() string { return e.msg }
+func (e *msgError) Unwrap() error { return e.err }
 
 // Load reads the configuration at path into a T, which must be a struct.
 // It is the stateless form of Open, for programs that only read:
@@ -335,7 +335,7 @@ func prepare(path string, data []byte, o *Options) (*jwcc.Value, int, error) {
 	doc, err := jwcc.Parse(data, o.Limits)
 	if err != nil {
 		if se, ok := errors.AsType[*jwcc.SyntaxError](err); ok {
-			return nil, 0, &Error{File: path, Line: se.Line, Column: se.Column, Path: se.Path, Err: &msgErr{se.Msg, errors.Unwrap(se)}}
+			return nil, 0, &Error{File: path, Line: se.Line, Column: se.Column, Path: se.Path, Err: &msgError{se.Msg, errors.Unwrap(se)}}
 		}
 		return nil, 0, &Error{File: path, Err: err}
 	}

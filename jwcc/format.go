@@ -126,7 +126,7 @@ func (f *formatter) comments(e []byte) (cs []comment, tail int) {
 
 // newlines rewrites the line breaks inside a block comment.
 func (f *formatter) newlines(b []byte) []byte {
-	if bytes.IndexAny(b, "\r\n") < 0 {
+	if !bytes.ContainsAny(b, "\r\n") {
 		return b
 	}
 	s := strings.ReplaceAll(string(b), "\r\n", "\n")
@@ -215,7 +215,7 @@ func (f *formatter) inline(a *Array) bool {
 	return true
 }
 
-func (f *formatter) container(v *Value, depth int, open, close byte) {
+func (f *formatter) container(v *Value, depth int, open, closer byte) {
 	var ents []entry
 	var last []byte
 	var trailing bool
@@ -263,7 +263,7 @@ func (f *formatter) container(v *Value, depth int, open, close byte) {
 	tail := append(slices.Clip(pending), cs...)
 	if len(ents) == 0 && len(tail) == 0 {
 		f.b.WriteByte(open)
-		f.b.WriteByte(close)
+		f.b.WriteByte(closer)
 		return
 	}
 	f.b.WriteByte(open)
@@ -301,5 +301,5 @@ func (f *formatter) container(v *Value, depth int, open, close byte) {
 	}
 	lines(tail)
 	f.indent(depth)
-	f.b.WriteByte(close)
+	f.b.WriteByte(closer)
 }

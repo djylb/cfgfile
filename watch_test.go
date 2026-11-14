@@ -169,18 +169,18 @@ func TestWatchOwnWrites(t *testing.T) {
 func TestWatchReload(t *testing.T) {
 	o := opts()
 	o.EnvPrefix = "APP_"
-	var level atomic.Value
-	level.Store("warn")
+	var level atomic.Pointer[string]
+	level.Store(new("warn"))
 	o.LookupEnv = func(k string) (string, bool) {
 		if k == "APP_LOG_LEVEL" {
-			return level.Load().(string), true
+			return *level.Load(), true
 		}
 		return "", false
 	}
 	e := startWatch(t, o)
 	e.w.Reload()
 	e.quiet() // nothing changed
-	level.Store("error")
+	level.Store(new("error"))
 	e.w.Reload()
 	if c := e.change(); c.New.Log.Level != "error" {
 		t.Fatal(c.New.Log)
@@ -224,7 +224,7 @@ func TestWatchLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal("cannot watch again after stop:", err)
 	}
-	if _, err := f.Watch(context.Background(), cfgfile.WatchOptions[Config]{}); err == nil {
+	if _, err = f.Watch(context.Background(), cfgfile.WatchOptions[Config]{}); err == nil {
 		t.Fatal("second watcher accepted")
 	}
 	w3.Close()

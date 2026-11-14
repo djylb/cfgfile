@@ -257,7 +257,7 @@ func Position(data []byte, off int) (line, col int) {
 	if bytes.HasPrefix(data, bom) && off >= len(bom) {
 		start = len(bom)
 	}
-	for i := 0; i < off; i++ {
+	for i := range off {
 		switch data[i] {
 		case '\r':
 			if i+1 < len(data) && data[i+1] == '\n' {

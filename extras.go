@@ -23,6 +23,12 @@ import (
 // changed value as given.
 type FilePath string
 
+// Values of runtime.GOOS that the file handling treats specially.
+const (
+	goosWindows = "windows"
+	goosPlan9   = "plan9"
+)
+
 var filePathType = reflect.TypeFor[FilePath]()
 
 // absPath resolves s against dir. An absolute s is kept. On Windows a
@@ -92,13 +98,13 @@ func DefaultDirs(app string) []string {
 		dirs = append(dirs, filepath.Join(d, app))
 	}
 	switch runtime.GOOS {
-	case "windows":
+	case goosWindows:
 		if d := os.Getenv("ProgramData"); d != "" {
 			dirs = append(dirs, filepath.Join(d, app))
 		}
 	case "darwin", "ios":
 		dirs = append(dirs, filepath.Join("/Library/Application Support", app), filepath.Join("/etc", app))
-	case "js", "wasip1", "plan9":
+	case "js", "wasip1", goosPlan9:
 	default:
 		dirs = append(dirs, filepath.Join("/etc", app))
 	}

@@ -21,12 +21,12 @@ type Bootstrap struct {
 }
 
 type Admin struct {
-	Listen    string     `json:"listen" doc:"admin listen address"`
+	Listen    string     `doc:"admin listen address" json:"listen"`
 	Bootstrap *Bootstrap `json:"bootstrap,omitempty"`
 }
 
 type Log struct {
-	Level  string `json:"level" enum:"debug,info,warn,error"`
+	Level  string `enum:"debug,info,warn,error" json:"level"`
 	Format string `json:"format"`
 }
 
@@ -158,7 +158,7 @@ func TestFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	got := make([]string, 0, len(fs))
 	for _, f := range fs {
 		got = append(got, f.Flag+"="+f.Env)
 	}
@@ -273,7 +273,7 @@ func TestUpdateSave(t *testing.T) {
 	c := f.Value()
 	c.Log.Level = "warn"
 	c.Labels = map[string]string{"a": "b"}
-	if err := f.Save(&c); err != nil {
+	if err = f.Save(&c); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(p)
@@ -285,12 +285,12 @@ func TestUpdateSave(t *testing.T) {
 	if f.Value().Log.Level != "warn" {
 		t.Fatal("value in effect not updated")
 	}
-	if err := f.Update(func(doc *jwcc.Value) error {
+	if err = f.Update(func(doc *jwcc.Value) error {
 		return doc.SetValue(jwcc.Path{"log", "level"}, "nope")
 	}); err == nil {
 		t.Fatal("invalid update written")
 	}
-	if err := f.Update(func(doc *jwcc.Value) error {
+	if err = f.Update(func(doc *jwcc.Value) error {
 		return doc.Delete(jwcc.Path{"labels"})
 	}); err != nil {
 		t.Fatal(err)
@@ -302,7 +302,7 @@ func TestUpdateSave(t *testing.T) {
 	mustWrite(t, p, []byte(strings.Replace(v2, `"debug"`, `"error"`, 1)), 0o644)
 	c = f.Value()
 	c.DataDir = "/d"
-	if err := f.Save(&c); !errors.Is(err, cfgfile.ErrConflict) {
+	if err = f.Save(&c); !errors.Is(err, cfgfile.ErrConflict) {
 		t.Fatal(err)
 	}
 	must(t, f.Reload())

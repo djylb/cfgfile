@@ -13,9 +13,9 @@ import (
 )
 
 type ExampleConfig struct {
-	Listen string `json:"listen" doc:"address to listen on"`
+	Listen string `doc:"address to listen on" json:"listen"`
 	Log    struct {
-		Level string `json:"level" doc:"debug, info, warn or error"`
+		Level string `doc:"debug, info, warn or error" json:"level"`
 	} `json:"log"`
 }
 

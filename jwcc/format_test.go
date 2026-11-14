@@ -32,6 +32,7 @@ func TestFormat(t *testing.T) {
 }
 
 func decodeAny(t *testing.T, std []byte) any {
+	t.Helper()
 	var x any
 	dec := json.NewDecoder(bytes.NewReader(std))
 	dec.UseNumber()

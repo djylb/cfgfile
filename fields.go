@@ -274,7 +274,7 @@ func parseLeaf(dst reflect.Value, s string) error {
 		dst.Set(n)
 		return nil
 	}
-	if u, ok := dst.Addr().Interface().(encoding.TextUnmarshaler); ok {
+	if u, ok := reflect.TypeAssert[encoding.TextUnmarshaler](dst.Addr()); ok {
 		return u.UnmarshalText([]byte(s))
 	}
 	if dst.Kind() == reflect.String {
@@ -292,7 +292,7 @@ func formatLeaf(v reflect.Value) string {
 		}
 		v = v.Elem()
 	}
-	if m, ok := v.Interface().(encoding.TextMarshaler); ok {
+	if m, ok := reflect.TypeAssert[encoding.TextMarshaler](v); ok {
 		b, err := m.MarshalText()
 		if err == nil {
 			return string(b)

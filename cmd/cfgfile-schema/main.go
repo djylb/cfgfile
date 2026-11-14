@@ -50,7 +50,7 @@ func main() {
 		if *out == "" {
 			_, err = os.Stdout.Write(b)
 		} else {
-			err = os.WriteFile(*out, b, 0o644)
+			err = os.WriteFile(*out, b, 0o644) //nolint:gosec // a schema is meant to be read by editors and other users
 		}
 	}
 	if err != nil {
@@ -59,6 +59,13 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// JSON Schema type names.
+const (
+	typeString  = "string"
+	typeInteger = "integer"
+	keyType     = "type"
+)
 
 // obj is a JSON object that keeps member order.
 type obj []kv
@@ -75,7 +82,10 @@ func (o obj) MarshalJSON() ([]byte, error) {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		k, _ := json.Marshal(e.k)
+		k, err := json.Marshal(e.k)
+		if err != nil {
+			return nil, err
+		}
 		v, err := json.Marshal(e.v)
 		if err != nil {
 			return nil, err
@@ -109,9 +119,9 @@ func generate(dir, typ, id, versionField string) ([]byte, error) {
 		if e.IsDir() || !strings.HasSuffix(n, ".go") || strings.HasSuffix(n, "_test.go") {
 			continue
 		}
-		f, err := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.ParseComments)
-		if err != nil {
-			return nil, err
+		f, perr := parser.ParseFile(fset, filepath.Join(dir, n), nil, parser.ParseComments)
+		if perr != nil {
+			return nil, perr
 		}
 		for _, d := range f.Decls {
 			switch d := d.(type) {
@@ -148,9 +158,12 @@ func generate(dir, typ, id, versionField string) ([]byte, error) {
 	}
 	root = append(root, kv{"title", typ})
 	body := g.object(st, true)
-	props := body[1].v.(obj)
+	props, ok := body[1].v.(obj)
+	if !ok {
+		return nil, fmt.Errorf("%s: no properties", typ)
+	}
 	if versionField != "" && !slices.ContainsFunc(props, func(e kv) bool { return e.k == versionField }) {
-		props = slices.Insert(props, 1, kv{versionField, obj{{"type", "integer"}, {"minimum", 1}}})
+		props = slices.Insert(props, 1, kv{versionField, obj{{keyType, typeInteger}, {"minimum", 1}}})
 		body[1].v = props
 	}
 	root = append(root, body...)
@@ -172,12 +185,12 @@ func generate(dir, typ, id, versionField string) ([]byte, error) {
 func (g *gen) object(st *ast.StructType, top bool) obj {
 	props := obj{}
 	if top {
-		props = append(props, kv{"$schema", obj{{"type", "string"}}})
+		props = append(props, kv{"$schema", obj{{keyType, typeString}}})
 	}
 	outer := g.req
 	g.req = nil
 	g.fields(st, &props)
-	o := obj{{"type", "object"}, {"properties", props}}
+	o := obj{{keyType, "object"}, {"properties", props}}
 	if len(g.req) > 0 {
 		o = append(o, kv{"required", g.req})
 	}
@@ -238,14 +251,14 @@ func (g *gen) fields(st *ast.StructType, props *obj) {
 // nullable also allows null, as Load does for pointers, slices and maps.
 func nullable(s obj) obj {
 	for i, e := range s {
-		if e.k == "type" {
+		if e.k == keyType {
 			if t, ok := e.v.(string); ok {
 				s[i].v = []string{t, "null"}
 			}
 			return s
 		}
 		if e.k == "$ref" {
-			return obj{{"anyOf", []obj{s, {{"type", "null"}}}}}
+			return obj{{"anyOf", []obj{s, {{keyType, "null"}}}}}
 		}
 	}
 	return s // unconstrained already allows null
@@ -309,7 +322,7 @@ func (g *gen) add(props *obj, name string, f *ast.Field, tag reflect.StructTag) 
 // literal reads a tag value as JSON unless the schema is a string.
 func literal(v string, s obj) any {
 	for _, e := range s {
-		if e.k == "type" && e.v == "string" {
+		if e.k == keyType && e.v == typeString {
 			return v
 		}
 	}
@@ -326,18 +339,18 @@ func (g *gen) schema(t ast.Expr) obj {
 		return nullable(g.schema(t.X))
 	case *ast.ArrayType:
 		if t.Len != nil { // fixed size: not null, at most Len elements
-			s := obj{{"type", "array"}, {"items", g.schema(t.Elt)}}
+			s := obj{{keyType, "array"}, {"items", g.schema(t.Elt)}}
 			if n, err := strconv.Atoi(exprText(t.Len)); err == nil {
 				s = append(s, kv{"maxItems", n})
 			}
 			return s
 		}
 		if id, ok := t.Elt.(*ast.Ident); ok && id.Name == "byte" {
-			return nullable(obj{{"type", "string"}, {"contentEncoding", "base64"}})
+			return nullable(obj{{keyType, typeString}, {"contentEncoding", "base64"}})
 		}
-		return nullable(obj{{"type", "array"}, {"items", g.schema(t.Elt)}})
+		return nullable(obj{{keyType, "array"}, {"items", g.schema(t.Elt)}})
 	case *ast.MapType:
-		return nullable(obj{{"type", "object"}, {"additionalProperties", g.schema(t.Value)}})
+		return nullable(obj{{keyType, "object"}, {"additionalProperties", g.schema(t.Value)}})
 	case *ast.StructType:
 		return g.object(t, false)
 	case *ast.InterfaceType:
@@ -346,28 +359,28 @@ func (g *gen) schema(t ast.Expr) obj {
 		switch t.Sel.Name {
 		case "Duration":
 			if x, ok := t.X.(*ast.Ident); ok && x.Name == "time" {
-				return obj{{"type", "integer"}}
+				return obj{{keyType, typeInteger}}
 			}
-			return obj{{"type", "string"}, {"pattern", `^(0|[-+]?([0-9]*(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$`}}
+			return obj{{keyType, typeString}, {"pattern", `^(0|[-+]?([0-9]*(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$`}}
 		case "Size":
-			return obj{{"type", "string"}, {"pattern", `^[0-9]+ ?([KMGTP]i?B|B)?$`}}
+			return obj{{keyType, typeString}, {"pattern", `^[0-9]+ ?([KMGTP]i?B|B)?$`}}
 		}
 		return obj{}
 	case *ast.Ident:
 		switch t.Name {
-		case "string":
-			return obj{{"type", "string"}}
+		case typeString:
+			return obj{{keyType, typeString}}
 		case "bool":
-			return obj{{"type", "boolean"}}
+			return obj{{keyType, "boolean"}}
 		case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte", "rune":
-			return obj{{"type", "integer"}}
+			return obj{{keyType, typeInteger}}
 		case "float32", "float64":
-			return obj{{"type", "number"}}
+			return obj{{keyType, "number"}}
 		case "any":
 			return obj{}
 		}
 		if g.text[t.Name] {
-			return obj{{"type", "string"}}
+			return obj{{keyType, typeString}}
 		}
 		ts, ok := g.types[t.Name]
 		if !ok {

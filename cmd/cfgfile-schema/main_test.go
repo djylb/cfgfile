@@ -20,7 +20,7 @@ func TestGenerate(t *testing.T) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatalf("%v\n%s", err, b)
 	}
-	var names []string
+	names := make([]string, 0, len(s.Properties))
 	for k := range s.Properties {
 		names = append(names, k)
 	}
