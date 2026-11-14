@@ -25,6 +25,12 @@ type watchEnv struct {
 
 func startWatch(t *testing.T, o *cfgfile.Options) *watchEnv {
 	t.Helper()
+	return startWatchDebounce(t, o, 20*time.Millisecond)
+}
+
+// startWatchDebounce is startWatch with a debounce of d.
+func startWatchDebounce(t *testing.T, o *cfgfile.Options, d time.Duration) *watchEnv {
+	t.Helper()
 	e := &watchEnv{t: t, path: write(t, v2), changes: make(chan cfgfile.Change[Config], 16), errs: make(chan error, 16)}
 	var err error
 	e.f, err = cfgfile.Open[Config](e.path, o)
@@ -33,7 +39,7 @@ func startWatch(t *testing.T, o *cfgfile.Options) *watchEnv {
 	}
 	e.w, err = e.f.Watch(context.Background(), cfgfile.WatchOptions[Config]{
 		Interval: 10 * time.Millisecond,
-		Debounce: 20 * time.Millisecond,
+		Debounce: d,
 		OnChange: func(c cfgfile.Change[Config]) { e.changes <- c },
 		OnError:  func(err error) { e.errs <- err },
 	})
@@ -134,9 +140,13 @@ func TestWatch(t *testing.T) {
 	if c := e.change(); c.New.Log.Level != "debug" {
 		t.Fatal(c.New.Log)
 	}
+}
 
-	// Replace by delete and create (as some editors and platforms do)
-	// within the debounce window: one change, no removal.
+// A replace by delete and create (as some editors and platforms do)
+// within the debounce window is one change, with no removal. The window
+// is long enough that a slow machine still creates the file inside it.
+func TestWatchReplaceWithinDebounce(t *testing.T) {
+	e := startWatchDebounce(t, opts(), time.Second)
 	must(t, os.Remove(e.path))
 	e.put(strings.Replace(v2, `"debug"`, `"info"`, 1))
 	if c := e.change(); c.New.Log.Level != "info" {
