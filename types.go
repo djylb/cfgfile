@@ -36,17 +36,16 @@ func sortedKeys(m map[string]any) []string {
 
 // Duration is a time.Duration written as a string such as "30s" or
 // "1h30m".
-//
-// MarshalText has a value receiver so that values and fields both encode;
-// UnmarshalText needs a pointer receiver. The same holds for Size.
 type Duration time.Duration
 
 // MarshalText encodes d as time.Duration.String does.
+// The value receiver lets Duration values implement encoding.TextMarshaler.
 //
 //goland:noinspection GoMixedReceiverTypes
 func (d Duration) MarshalText() ([]byte, error) { return []byte(time.Duration(d).String()), nil }
 
 // UnmarshalText decodes what time.ParseDuration accepts.
+// The pointer receiver lets decoding update the caller's Duration.
 //
 //goland:noinspection GoMixedReceiverTypes
 func (d *Duration) UnmarshalText(b []byte) error {
@@ -73,6 +72,7 @@ var sizeUnits = []struct {
 }
 
 // MarshalText encodes s with the largest binary unit that divides it.
+// The value receiver lets Size values implement encoding.TextMarshaler.
 //
 //goland:noinspection GoMixedReceiverTypes
 func (s Size) MarshalText() ([]byte, error) {
@@ -85,6 +85,7 @@ func (s Size) MarshalText() ([]byte, error) {
 }
 
 // UnmarshalText decodes a byte count with an optional unit suffix.
+// The pointer receiver lets decoding update the caller's Size.
 //
 //goland:noinspection GoMixedReceiverTypes
 func (s *Size) UnmarshalText(b []byte) error {

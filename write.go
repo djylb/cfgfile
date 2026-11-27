@@ -260,7 +260,7 @@ func toTree(v reflect.Value, redact bool) (any, error) {
 	t := v.Type()
 	if t.Kind() == reflect.Pointer && !opaque(t) && t.Elem().Kind() == reflect.Struct && !opaque(t.Elem()) {
 		if v.IsNil() {
-			return nil, nil //nolint:nilnil // a nil pointer is the tree's JSON null
+			return nil, nil //nolint:nilnil // A nil pointer successfully converts to the tree's JSON null.
 		}
 		return toTree(v.Elem(), redact)
 	}

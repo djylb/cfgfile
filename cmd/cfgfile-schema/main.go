@@ -50,7 +50,7 @@ func main() {
 		if *out == "" {
 			_, err = os.Stdout.Write(b)
 		} else {
-			err = os.WriteFile(*out, b, 0o644) //nolint:gosec // a schema is meant to be read by editors and other users
+			err = os.WriteFile(*out, b, 0o644) //nolint:gosec // Mode 0644 lets other users read the generated schema (G306).
 		}
 	}
 	if err != nil {

@@ -130,6 +130,6 @@ func quote(s string) []byte {
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(s) //nolint:errchkjson // encoding a string cannot fail
+	_ = enc.Encode(s) //nolint:errchkjson // A plain string encodes successfully and strings.Builder.Write always returns a nil error.
 	return []byte(strings.TrimSuffix(b.String(), "\n"))
 }
