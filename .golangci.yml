@@ -81,10 +81,10 @@ linters:
 
   exclusions:
     rules:
-      # Apply field alignment only to named unexported structs.
+      # Report size savings for all structs, regardless of visibility.
       - linters:
           - govet
-        text: '^fieldalignment: (?:\p{Lu}[\p{L}\p{N}_]*|struct) has '
+        text: '^fieldalignment: .* has \d+ (?:leading bytes of pointer data|pointer bytes)\b'
       # The Windows ABI requires pointers to syscall input structures.
       - path: ^internal/atomicfile/(lock|share)_windows\.go$
         linters:
