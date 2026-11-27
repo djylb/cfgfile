@@ -32,7 +32,7 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache: false
-      - run: go test -race -count=1 ./...
+      - run: go test -race -count=1 -timeout=60s ./...
 
   cross-vet:
     runs-on: ubuntu-latest
@@ -59,7 +59,7 @@ jobs:
           do
             export GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0
             echo "::group::$target"
-            { go vet ./... && go test -c -o /dev/null ./...; } || failed+=("$target")
+            { go vet ./... && go test -timeout=60s -c -o /dev/null ./...; } || failed+=("$target")
             echo "::endgroup::"
           done
           if [ ${#failed[@]} -gt 0 ]; then
@@ -87,8 +87,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: go test on js/wasm under node
-        # cross-vet only builds the tests; this runs them on the fake js network stack.
-        run: PATH="$PATH:$(go env GOROOT)/lib/wasm" GOOS=js GOARCH=wasm go test -count=1 ./...
+        run: PATH="$PATH:$(go env GOROOT)/lib/wasm" GOOS=js GOARCH=wasm go test -count=1 -timeout=60s ./...
 
   gofmt:
     runs-on: ubuntu-latest
@@ -108,14 +107,30 @@ jobs:
           fi
 
   lint:
+    name: lint (${{ matrix.goos }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [linux, windows, darwin]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: false
+      - name: Install pinned checkers
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: staticcheck
-        run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -checks all ./...
+        run: staticcheck -checks all ./...
+        env:
+          GOOS: ${{ matrix.goos }}
+          CGO_ENABLED: 0
       - name: golangci-lint
-        run: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run ./...
+        run: golangci-lint run --timeout=3m ./...
+        env:
+          GOOS: ${{ matrix.goos }}
+          CGO_ENABLED: 0

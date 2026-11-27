@@ -10,10 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"strconv"
 	"strings"
 
+	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
 )
 
@@ -57,65 +57,8 @@ func readCurrent(path string, s snapshot, o *Options) ([]byte, error) {
 //
 // If only the final directory sync fails, the file has been replaced and
 // the error wraps ErrNotDurable.
-func WriteFile(path string, data []byte, perm fs.FileMode) (err error) {
-	if fi, lerr := os.Lstat(path); lerr == nil && fi.Mode()&fs.ModeSymlink != 0 {
-		target, rerr := filepath.EvalSymlinks(path)
-		if rerr != nil {
-			return rerr
-		}
-		path = target
-	}
-	dir, base := filepath.Split(path)
-	if dir == "" {
-		dir = "."
-	}
-	if st, serr := os.Stat(path); serr == nil {
-		perm = st.Mode().Perm()
-	}
-	f, err := os.CreateTemp(dir, "."+base+".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, discard(f))
-		}
-	}()
-	if _, err = f.Write(data); err != nil {
-		return err
-	}
-	if err = f.Chmod(perm); err != nil && runtime.GOOS != goosWindows && runtime.GOOS != goosPlan9 {
-		return err
-	}
-	if err = f.Sync(); err != nil {
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	if err = replaceFile(f.Name(), path); err != nil {
-		return err
-	}
-	if serr := syncDir(dir); serr != nil {
-		return fmt.Errorf("%w: %w", ErrNotDurable, serr)
-	}
-	return nil
-}
-
-func syncDir(dir string) error {
-	switch runtime.GOOS {
-	case goosWindows, goosPlan9, "js", "wasip1":
-		return nil // directories cannot be synced; rename is durable or best effort
-	}
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	err = d.Sync()
-	if cerr := d.Close(); err == nil {
-		err = cerr
-	}
-	return err
+func WriteFile(path string, data []byte, perm fs.FileMode) error {
+	return atomicfile.WriteFile(path, data, perm, atomicfile.Preserve)
 }
 
 // BackupPath is the name of the backup taken before migrating path from
@@ -148,19 +91,6 @@ func backup(path string, orig []byte, v int) error {
 		}
 	}
 	return err
-}
-
-// discard closes and removes a temporary file after a failure; problems
-// doing so are reported alongside the failure.
-func discard(f *os.File) error {
-	var errs []error
-	if err := f.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
-		errs = append(errs, err)
-	}
-	if err := os.Remove(f.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
 }
 
 func persist(path string, orig, text []byte, from int, snap snapshot, o *Options) error {

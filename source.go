@@ -44,8 +44,8 @@ func (s Source) String() string {
 }
 
 type override struct {
-	path jwcc.Path
 	src  Source
+	path jwcc.Path
 }
 
 // sources answers Source queries for one load.

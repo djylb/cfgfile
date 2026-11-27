@@ -8,6 +8,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
 )
 
@@ -135,7 +136,7 @@ func readFile(path string, o *Options) (_ []byte, err error) {
 		limit = int64(o.Limits.MaxSize)
 	}
 	limit = 2*limit + 2 // UTF-16 with its byte order mark
-	f, err := openShared(path)
+	f, err := atomicfile.OpenShared(path)
 	if err != nil {
 		return nil, err
 	}

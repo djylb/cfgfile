@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
 )
 
@@ -261,5 +262,5 @@ func CreateFile[T any](path string, o *Options) (err error) {
 	if err = f.Sync(); err != nil {
 		return err
 	}
-	return syncDir(filepath.Dir(path))
+	return atomicfile.SyncDir(filepath.Dir(path))
 }

@@ -1,22 +1,27 @@
 # cfgfile
 
-Versioned configuration files for Go, written in JWCC (JSON with comments
-and trailing commas), that programs can rewrite without losing the
-user's comments. Standard library only, besides
-[timeshim](https://github.com/djylb/timeshim) for the watcher's injectable
-clock.
+Go libraries for versioned configuration and persistent state. Edit JWCC
+(JSON with comments and trailing commas) while preserving comments, or
+store versioned JSON and raw state with atomic file replacement.
 
-- `cfgfile`: `Open[T]` reads a file into a struct (strict decoding,
-  versions and migrations, environment and flag overrides, validation) and
-  saves changes back atomically, touching only what changed; `Watch`
-  reloads it on change. `Load[T]` is the read-only shortcut.
-- `jwcc`: parser and printer that keep every byte, error positions as
-  line, column and JSON path, edits by path (`Set`, `Delete`, `Rename`,
-  `Move`) and a canonical formatter. Usable on its own.
-- `cmd/cfgfile-schema`: JSON Schema from struct tags, for editors.
-- `cmd/cfgfile-fmt`: formatting with `-w`, `-l`, `-d`, `-check`, and
-  `-strict` for plain JSON; `cfgfile.Format` and `cfgfile.ToJSON` offer the
-  same to programs (for example for a `config fmt` subcommand).
+Requires Go 1.26. The only module dependency is
+[timeshim](https://github.com/djylb/timeshim), which supplies the
+configuration watcher's injectable clock. The state and syntax packages
+use the standard library.
+
+| Package | Contents |
+| --- | --- |
+| `github.com/djylb/cfgfile` | Load, validate, migrate, save and watch typed configuration |
+| `github.com/djylb/cfgfile/jwcc` | Byte-preserving parser and edits, JSON standardization and formatting |
+| `github.com/djylb/cfgfile/statefile` | Atomic raw and versioned JSON state, coalesced writes, storage status and file locks |
+| `github.com/djylb/cfgfile/cmd/cfgfile-schema` | Generate JSON Schema from struct tags |
+| `github.com/djylb/cfgfile/cmd/cfgfile-fmt` | Format, check or convert configuration files |
+
+## Install
+
+```sh
+go get github.com/djylb/cfgfile
+```
 
 ## A complete program
 
@@ -298,6 +303,60 @@ that exists. A path given explicitly (`-config`) should win over all.
 
 Point the file's `"$schema"` member at the published schema. The schema
 serves editors only; `Load` does not read it.
+
+## State files
+
+Use a state directory for data that the program owns. It can write raw
+bytes or JSON documents with a positive integer `version` field.
+The OS backend creates missing parent directories with mode 0700.
+
+```go
+type Checkpoint struct {
+	Version int `json:"version"`
+	Offset  int `json:"offset"`
+}
+
+func saveCheckpoint(root string, offset int) error {
+	dir := statefile.Open(statefile.OSFS{Root: root}, statefile.Options{})
+	return dir.PutSync("checkpoint.json", Checkpoint{Version: 1, Offset: offset}, 0o600)
+}
+```
+
+- Read with `Load("checkpoint.json", 1, &checkpoint)`. Use `errors.Is`
+  for `fs.ErrNotExist` and `errors.As` for `*statefile.CorruptError` or
+  `*statefile.TooNewError`. `Load` reads the whole file and uses
+  `encoding/json`. Use `ReadFile` and `WriteFile` for raw bytes.
+- `Put` encodes and queues a value, keeping the latest queued value per
+  file. Use `Flush` to write the queue synchronously, or run `Run(ctx)` once
+  in a task your application owns. Cancel the context and wait for
+  `Run` to return to shut down the queue. The drain budget is checked
+  before attempting each write and cannot interrupt I/O in progress.
+  After shutdown, synchronous operations remain available.
+- A failed critical mutation disables future writes for the directory and
+  all its views. Errors match `statefile.ErrMemOnly` and retain the cause.
+  Reads can continue. Pass a nil backend to keep state in the caller's
+  memory from the start. Use `Cache` for disposable data whose failures
+  should leave other files writable. `Failed` counts failed or abandoned
+  queued writes and failed synchronous cache mutations. `Options.Logger`
+  enables warnings, and `Options.Now` supplies a clock for drain tests.
+- Use `Probe` to check write access and `Cleanup` to remove interrupted
+  temporary files in a directory you have exclusive access to. State
+  storage reserves `.<name>.tmp-<digits>`, `.<name>.tmp<digits>` and
+  `.statefile-probe-*`. A directory view created with `Sub` shares the
+  queue and persistence policy. Names are relative and slash-separated.
+- Both configuration and state writes sync a temporary file before
+  replacing the destination. Configuration writes follow the final
+  symlink and preserve existing permissions. State writes replace the
+  final entry and apply the requested permissions. `ErrNotDurable`
+  means the rename succeeded and the parent sync failed. With `OSFS`,
+  use `SyncDir` on the parent for a durability barrier after removals
+  or writes that create parent directories. Directory sync is best
+  effort on ports without directory syncing.
+- Use a trusted root with `OSFS`, which follows parent symlinks. For
+  exclusive access across processes, use `Lock` and close the returned
+  handle. Leave the lock file in place. Unsupported platforms report
+  `errors.ErrUnsupported`. Tests and other storage implementations can
+  supply their own `FS` to `Open`.
 
 ## Concurrency
 

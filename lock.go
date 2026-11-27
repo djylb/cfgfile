@@ -5,11 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-)
 
-// errLockUnsupported is returned by lockFile where the platform has no
-// advisory locks.
-var errLockUnsupported = errors.New("cfgfile: advisory locks are not supported on this platform")
+	"github.com/djylb/cfgfile/internal/atomicfile"
+)
 
 // lockPath is the advisory lock file for path: next to the file it guards
 // (the target of a symbolic link), never removed, since removing it would
@@ -32,21 +30,21 @@ func lockWrites(path string, o *Options) (func(), error) {
 	}
 	f, err := os.OpenFile(lockPath(path), os.O_RDWR|os.O_CREATE, o.perm())
 	if err != nil {
-		if errors.Is(err, fs.ErrPermission) || readOnlyFS(err) {
+		if errors.Is(err, fs.ErrPermission) || atomicfile.ReadOnlyFS(err) {
 			return func() {}, nil
 		}
 		return nil, err
 	}
-	if err := lockFile(f); err != nil {
+	if err := atomicfile.Lock(f); err != nil {
 		_ = f.Close() // the lock error is what matters
-		if errors.Is(err, errLockUnsupported) {
+		if errors.Is(err, errors.ErrUnsupported) {
 			return func() {}, nil
 		}
 		return nil, err
 	}
 	return func() {
 		// Closing the file releases the lock even if unlocking failed.
-		_ = unlockFile(f)
+		_ = atomicfile.Unlock(f)
 		_ = f.Close()
 	}, nil
 }

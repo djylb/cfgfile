@@ -6,14 +6,16 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/djylb/cfgfile/internal/atomicfile"
 )
 
 func TestLockWrites(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "c.jsonc")
 	if probe, err := os.Create(p + ".probe"); err == nil {
-		err = lockFile(probe)
+		err = atomicfile.Lock(probe)
 		_ = probe.Close()
-		if errors.Is(err, errLockUnsupported) {
+		if errors.Is(err, errors.ErrUnsupported) {
 			t.Skip("no advisory locks on this platform")
 		}
 	}

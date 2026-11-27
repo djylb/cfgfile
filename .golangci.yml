@@ -55,21 +55,18 @@ linters:
   settings:
     govet:
       enable-all: true
-      disable:
-        # Checked on its own, as fieldalignment; what remains are
-        # pointer-byte reports, for which fields keep their order of
-        # meaning.
-        - fieldalignment
     exhaustive:
       default-signifies-exhaustive: true
     ireturn:
-      # Value returns the configuration type itself.
+      # Value returns the configuration type itself. FS returns a view
+      # through the same interface accepted by Open.
       allow:
         - anon
         - error
         - empty
         - stdlib
         - generic
+        - github.com/djylb/cfgfile/statefile.FS
     misspell:
       # A deliberate typo that the unknown-member tests feed in.
       ignore-rules:
@@ -84,6 +81,15 @@ linters:
 
   exclusions:
     rules:
+      # Apply field alignment only to named unexported structs.
+      - linters:
+          - govet
+        text: '^fieldalignment: (?:\p{Lu}[\p{L}\p{N}_]*|struct) has '
+      # The Windows ABI requires pointers to syscall input structures.
+      - path: ^internal/atomicfile/(lock|share)_windows\.go$
+        linters:
+          - gosec
+        text: G103
       # Tests spell JSON names the way the files under test do, with
       # snake_case and non-ASCII text, and repeat their case strings.
       - path: _test\.go

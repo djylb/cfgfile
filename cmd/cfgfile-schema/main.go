@@ -71,8 +71,8 @@ const (
 type obj []kv
 
 type kv struct {
-	k string
 	v any
+	k string
 }
 
 func (o obj) MarshalJSON() ([]byte, error) {
@@ -152,23 +152,23 @@ func generate(dir, typ, id, versionField string) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("%s is not a struct", typ)
 	}
-	root := obj{{"$schema", "https://json-schema.org/draft/2020-12/schema"}}
+	root := obj{{k: "$schema", v: "https://json-schema.org/draft/2020-12/schema"}}
 	if id != "" {
-		root = append(root, kv{"$id", id})
+		root = append(root, kv{k: "$id", v: id})
 	}
-	root = append(root, kv{"title", typ})
+	root = append(root, kv{k: "title", v: typ})
 	body := g.object(st, true)
 	props, ok := body[1].v.(obj)
 	if !ok {
 		return nil, fmt.Errorf("%s: no properties", typ)
 	}
 	if versionField != "" && !slices.ContainsFunc(props, func(e kv) bool { return e.k == versionField }) {
-		props = slices.Insert(props, 1, kv{versionField, obj{{keyType, typeInteger}, {"minimum", 1}}})
+		props = slices.Insert(props, 1, kv{k: versionField, v: obj{{k: keyType, v: typeInteger}, {k: "minimum", v: 1}}})
 		body[1].v = props
 	}
 	root = append(root, body...)
 	if len(g.defs) > 0 {
-		root = append(root, kv{"$defs", g.defs})
+		root = append(root, kv{k: "$defs", v: g.defs})
 	}
 	var b bytes.Buffer
 	raw, err := json.Marshal(root)
@@ -185,17 +185,17 @@ func generate(dir, typ, id, versionField string) ([]byte, error) {
 func (g *gen) object(st *ast.StructType, top bool) obj {
 	props := obj{}
 	if top {
-		props = append(props, kv{"$schema", obj{{keyType, typeString}}})
+		props = append(props, kv{k: "$schema", v: obj{{k: keyType, v: typeString}}})
 	}
 	outer := g.req
 	g.req = nil
 	g.fields(st, &props)
-	o := obj{{keyType, "object"}, {"properties", props}}
+	o := obj{{k: keyType, v: "object"}, {k: "properties", v: props}}
 	if len(g.req) > 0 {
-		o = append(o, kv{"required", g.req})
+		o = append(o, kv{k: "required", v: g.req})
 	}
 	g.req = outer
-	return append(o, kv{"additionalProperties", false})
+	return append(o, kv{k: "additionalProperties", v: false})
 }
 
 // fields adds the members of st: its own fields first, then those of
@@ -258,7 +258,7 @@ func nullable(s obj) obj {
 			return s
 		}
 		if e.k == "$ref" {
-			return obj{{"anyOf", []obj{s, {{keyType, "null"}}}}}
+			return obj{{k: "anyOf", v: []obj{s, {{k: keyType, v: "null"}}}}}
 		}
 	}
 	return s // unconstrained already allows null
@@ -293,27 +293,27 @@ func (g *gen) add(props *obj, name string, f *ast.Field, tag reflect.StructTag) 
 		}
 	}
 	if desc != "" {
-		s = append(obj{{"description", desc}}, s...)
+		s = append(obj{{k: "description", v: desc}}, s...)
 	}
 	if e := tag.Get("enum"); e != "" {
 		var vals []any
 		for v := range strings.SplitSeq(e, ",") {
 			vals = append(vals, literal(v, s))
 		}
-		s = append(s, kv{"enum", vals})
+		s = append(s, kv{k: "enum", v: vals})
 	}
 	if tag.Get("secret") == "true" {
-		s = append(s, kv{"writeOnly", true})
+		s = append(s, kv{k: "writeOnly", v: true})
 	}
 	if d, ok := tag.Lookup("default"); ok {
-		s = append(s, kv{"default", literal(d, s)})
+		s = append(s, kv{k: "default", v: literal(d, s)})
 	}
 	for i := range *props {
 		if (*props)[i].k == name {
 			return // shallower or earlier field wins
 		}
 	}
-	*props = append(*props, kv{name, s})
+	*props = append(*props, kv{k: name, v: s})
 	if tag.Get("required") == "true" {
 		g.req = append(g.req, name)
 	}
@@ -339,18 +339,18 @@ func (g *gen) schema(t ast.Expr) obj {
 		return nullable(g.schema(t.X))
 	case *ast.ArrayType:
 		if t.Len != nil { // fixed size: not null, at most Len elements
-			s := obj{{keyType, "array"}, {"items", g.schema(t.Elt)}}
+			s := obj{{k: keyType, v: "array"}, {k: "items", v: g.schema(t.Elt)}}
 			if n, err := strconv.Atoi(exprText(t.Len)); err == nil {
-				s = append(s, kv{"maxItems", n})
+				s = append(s, kv{k: "maxItems", v: n})
 			}
 			return s
 		}
 		if id, ok := t.Elt.(*ast.Ident); ok && id.Name == "byte" {
-			return nullable(obj{{keyType, typeString}, {"contentEncoding", "base64"}})
+			return nullable(obj{{k: keyType, v: typeString}, {k: "contentEncoding", v: "base64"}})
 		}
-		return nullable(obj{{keyType, "array"}, {"items", g.schema(t.Elt)}})
+		return nullable(obj{{k: keyType, v: "array"}, {k: "items", v: g.schema(t.Elt)}})
 	case *ast.MapType:
-		return nullable(obj{{keyType, "object"}, {"additionalProperties", g.schema(t.Value)}})
+		return nullable(obj{{k: keyType, v: "object"}, {k: "additionalProperties", v: g.schema(t.Value)}})
 	case *ast.StructType:
 		return g.object(t, false)
 	case *ast.InterfaceType:
@@ -359,28 +359,28 @@ func (g *gen) schema(t ast.Expr) obj {
 		switch t.Sel.Name {
 		case "Duration":
 			if x, ok := t.X.(*ast.Ident); ok && x.Name == "time" {
-				return obj{{keyType, typeInteger}}
+				return obj{{k: keyType, v: typeInteger}}
 			}
-			return obj{{keyType, typeString}, {"pattern", `^(0|[-+]?([0-9]*(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$`}}
+			return obj{{k: keyType, v: typeString}, {k: "pattern", v: `^(0|[-+]?([0-9]*(\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$`}}
 		case "Size":
-			return obj{{keyType, typeString}, {"pattern", `^[0-9]+ ?([KMGTP]i?B|B)?$`}}
+			return obj{{k: keyType, v: typeString}, {k: "pattern", v: `^[0-9]+ ?([KMGTP]i?B|B)?$`}}
 		}
 		return obj{}
 	case *ast.Ident:
 		switch t.Name {
 		case typeString:
-			return obj{{keyType, typeString}}
+			return obj{{k: keyType, v: typeString}}
 		case "bool":
-			return obj{{keyType, "boolean"}}
+			return obj{{k: keyType, v: "boolean"}}
 		case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte", "rune":
-			return obj{{keyType, typeInteger}}
+			return obj{{k: keyType, v: typeInteger}}
 		case "float32", "float64":
-			return obj{{keyType, "number"}}
+			return obj{{k: keyType, v: "number"}}
 		case "any":
 			return obj{}
 		}
 		if g.text[t.Name] {
-			return obj{{keyType, typeString}}
+			return obj{{k: keyType, v: typeString}}
 		}
 		ts, ok := g.types[t.Name]
 		if !ok {
@@ -397,10 +397,10 @@ func (g *gen) schema(t ast.Expr) obj {
 		if !g.defined[t.Name] {
 			g.defined[t.Name] = true
 			i := len(g.defs)
-			g.defs = append(g.defs, kv{t.Name, nil})
+			g.defs = append(g.defs, kv{k: t.Name, v: nil})
 			g.defs[i].v = g.schema(ts.Type)
 		}
-		return obj{{"$ref", "#/$defs/" + t.Name}}
+		return obj{{k: "$ref", v: "#/$defs/" + t.Name}}
 	}
 	return obj{}
 }

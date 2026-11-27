@@ -313,13 +313,13 @@ type withCreds struct {
 func (w *withCreds) Defaults() { w.Creds.Pass = "hunter2" }
 
 type tagged struct {
-	Name  string `json:"name"      required:"true"`
-	Mode  string `enum:"fast,safe" json:"mode"`
-	Level int    `enum:"1,2,3"     json:"level"`
-	Key   string `enum:"a,b"       json:"key"      secret:"true"`
-	Sub   struct {
+	Name string `json:"name"      required:"true"`
+	Mode string `enum:"fast,safe" json:"mode"`
+	Key  string `enum:"a,b"       json:"key"      secret:"true"`
+	Sub  struct {
 		Host string `json:"host" required:"true"`
-	} `json:"sub" required:"true"`
+	} `json:"sub"   required:"true"`
+	Level int `enum:"1,2,3" json:"level"`
 }
 
 func TestRequiredEnum(t *testing.T) {

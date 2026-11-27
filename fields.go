@@ -26,14 +26,14 @@ func opaque(t reflect.Type) bool {
 
 // member is a struct field as encoding/json sees it.
 type member struct {
-	name          string
-	index         []int
 	typ           reflect.Type
+	name          string
 	doc           string
+	index         []int
+	enum          []string
 	secret        bool
 	noFlag, noEnv bool
 	required      bool
-	enum          []string
 }
 
 // members lists the JSON members of struct type t as encoding/json sees
@@ -443,7 +443,7 @@ func overlay(v reflect.Value, o *Options) ([]override, error) {
 			}
 			return nil, fmt.Errorf("cfgfile: %s: %w", src, err)
 		}
-		set = append(set, override{f.Path, src})
+		set = append(set, override{path: f.Path, src: src})
 	}
 	return set, nil
 }

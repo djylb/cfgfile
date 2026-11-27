@@ -16,11 +16,11 @@ import (
 
 type watchEnv struct {
 	t       *testing.T
-	path    string
 	f       *cfgfile.File[Config]
 	w       *cfgfile.Watcher
 	changes chan cfgfile.Change[Config]
 	errs    chan error
+	path    string
 }
 
 func startWatch(t *testing.T, o *cfgfile.Options) *watchEnv {

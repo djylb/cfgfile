@@ -61,10 +61,10 @@ var ErrTooLarge = errors.New("jwcc: input too large")
 
 type parser struct {
 	data     []byte
+	path     Path
 	pos      int
 	depth    int
 	maxDepth int
-	path     Path
 }
 
 // Parse parses a complete JWCC document. Duplicate names in an object are

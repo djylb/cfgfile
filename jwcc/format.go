@@ -81,8 +81,8 @@ func Format(v *Value, o *FormatOptions) []byte {
 }
 
 type formatter struct {
-	b        bytes.Buffer
 	ind, nl  string
+	b        bytes.Buffer
 	trailing Trailing
 }
 
@@ -169,11 +169,11 @@ func (f *formatter) indent(depth int) {
 }
 
 type entry struct {
-	name  []byte
 	val   *Value
+	name  []byte
 	lead  []comment
-	blank bool // blank line between lead comments (or the previous entry) and the entry
 	trail []comment
+	blank bool // blank line between lead comments (or the previous entry) and the entry
 }
 
 func (f *formatter) value(v *Value, depth int) {

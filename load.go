@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
 )
 
@@ -23,7 +24,7 @@ var (
 	ErrConflict     = errors.New("cfgfile: file changed since it was read")
 	ErrOverridden   = errors.New("cfgfile: value set by a flag or environment variable was changed")
 	ErrNotPersisted = errors.New("cfgfile: migrated configuration not written back")
-	ErrNotDurable   = errors.New("cfgfile: file replaced, but the directory sync failed")
+	ErrNotDurable   = atomicfile.ErrNotDurable
 	ErrUnknown      = errors.New("unknown member")
 	ErrEncoding     = errors.New("cfgfile: unsupported file encoding")
 	ErrRemoved      = errors.New("cfgfile: configuration file removed")
@@ -171,8 +172,8 @@ func (e *Error) Unwrap() error { return e.Err }
 
 // msgError is a message with an optional cause for errors.Is.
 type msgError struct {
-	msg string
 	err error
+	msg string
 }
 
 func (e *msgError) Error() string { return e.msg }
@@ -335,7 +336,7 @@ func prepare(path string, data []byte, o *Options) (*jwcc.Value, int, error) {
 	doc, err := jwcc.Parse(data, o.Limits)
 	if err != nil {
 		if se, ok := errors.AsType[*jwcc.SyntaxError](err); ok {
-			return nil, 0, &Error{File: path, Line: se.Line, Column: se.Column, Path: se.Path, Err: &msgError{se.Msg, errors.Unwrap(se)}}
+			return nil, 0, &Error{File: path, Line: se.Line, Column: se.Column, Path: se.Path, Err: &msgError{msg: se.Msg, err: errors.Unwrap(se)}}
 		}
 		return nil, 0, &Error{File: path, Err: err}
 	}
@@ -415,11 +416,11 @@ func decode(path string, text []byte, dst any, o *Options, warnings *[]error) er
 
 // checker walks a document beside its target type.
 type checker struct {
-	std          []byte
-	versionField string
 	at           func(int, jwcc.Path, error) error
-	unknown      Unknown
 	warnings     *[]error
+	versionField string
+	std          []byte
+	unknown      Unknown
 	versioned    bool
 	secret       bool // inside a secret member: keep values out of errors
 }
