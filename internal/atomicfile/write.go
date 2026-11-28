@@ -4,6 +4,7 @@ package atomicfile
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -32,7 +33,15 @@ const (
 // WriteFile atomically replaces path and syncs its parent. Preserve follows
 // the final symlink and keeps the existing permissions for config edits.
 // Replace uses the requested permissions and renames over the final entry.
-func WriteFile(path string, data []byte, perm fs.FileMode, policy WritePolicy) (err error) {
+func WriteFile(path string, data []byte, perm fs.FileMode, policy WritePolicy) error {
+	return WriteFileFunc(path, perm, policy, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// WriteFileFunc fills the temporary file before replacing path.
+func WriteFileFunc(path string, perm fs.FileMode, policy WritePolicy, write func(io.Writer) error) (err error) {
 	if policy == Preserve {
 		path, perm, err = preserveTarget(path, perm)
 		if err != nil {
@@ -53,7 +62,7 @@ func WriteFile(path string, data []byte, perm fs.FileMode, policy WritePolicy) (
 			err = errors.Join(err, discard(f))
 		}
 	}()
-	if _, err = f.Write(data); err != nil {
+	if err = write(struct{ io.Writer }{f}); err != nil {
 		return err
 	}
 	if err = f.Chmod(perm); err != nil && runtime.GOOS != goosWindows && runtime.GOOS != goosPlan9 {

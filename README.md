@@ -230,6 +230,15 @@ atomic step; to close that window between cooperating processes, set
 elsewhere or when the directory is read-only). Readers never take it, and
 the lock file is left in place.
 
+Use `WriteFileFunc(path, perm, write)` to stream directly into an atomic
+replacement. Return any error from the callback to discard the temporary
+file. The existing file mode is preserved by default. To install a file
+with the requested mode (for example, `0o600` for secrets), use
+`WriteFileWithOptions` or `WriteFileFuncWithOptions` with
+`WriteOptions{ReplacePermissions: true}`. This also replaces a final
+symbolic link as an entry. On Windows, use a directory with an
+appropriate access-control list for private files.
+
 ## Encodings and line endings
 
 - UTF-8 with or without a byte order mark; the mark is kept on rewrite and

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -59,6 +60,47 @@ func readCurrent(path string, s snapshot, o *Options) ([]byte, error) {
 // the error wraps ErrNotDurable.
 func WriteFile(path string, data []byte, perm fs.FileMode) error {
 	return atomicfile.WriteFile(path, data, perm, atomicfile.Preserve)
+}
+
+// ErrInvalid reports invalid arguments to an atomic write.
+var ErrInvalid = errors.New("cfgfile: invalid write arguments")
+
+// WriteOptions configures atomic file writes. The zero value preserves
+// the destination mode and follows a final symbolic link.
+type WriteOptions struct {
+	// ReplacePermissions uses the requested mode even for an existing
+	// file. It replaces a final symbolic link instead of following it.
+	ReplacePermissions bool
+}
+
+func (o WriteOptions) policy() atomicfile.WritePolicy {
+	if o.ReplacePermissions {
+		return atomicfile.Replace
+	}
+	return atomicfile.Preserve
+}
+
+// WriteFileWithOptions writes data atomically as WriteFile does, with opts
+// selecting how to handle the existing destination.
+func WriteFileWithOptions(path string, data []byte, perm fs.FileMode, opts WriteOptions) error {
+	return atomicfile.WriteFile(path, data, perm, opts.policy())
+}
+
+// WriteFileFunc streams data to an atomic replacement with the same mode
+// and durability rules as WriteFile. It calls write synchronously and
+// discards the temporary file if write returns an error. The writer is
+// valid only during the call and every write error must be returned.
+func WriteFileFunc(path string, perm fs.FileMode, write func(io.Writer) error) error {
+	return WriteFileFuncWithOptions(path, perm, WriteOptions{}, write)
+}
+
+// WriteFileFuncWithOptions is WriteFileFunc with opts selecting how to
+// handle the existing destination.
+func WriteFileFuncWithOptions(path string, perm fs.FileMode, opts WriteOptions, write func(io.Writer) error) error {
+	if write == nil {
+		return fmt.Errorf("%w: nil file writer", ErrInvalid)
+	}
+	return atomicfile.WriteFileFunc(path, perm, opts.policy(), write)
 }
 
 // BackupPath is the name of the backup taken before migrating path from
