@@ -154,8 +154,8 @@ func (s *shared) writeNext() (bool, error) {
 	err := s.fs.WriteFile(name, r.data, r.mode)
 	warn, result := s.finish(name, err, r.cache, true)
 	s.writeMu.Unlock()
-	if warn {
-		s.warn(name, err, r.cache)
+	if warn != nil {
+		s.warn(name, warn, r.cache)
 	}
 	return true, result
 }

@@ -100,23 +100,24 @@ func (d Dir) mutate(name string, supersede, allowMissing bool, op func(FS) error
 		}
 		s.mu.Unlock()
 	}
-	var warn bool
+	var warn error
 	result := err
 	if !missing {
 		warn, result = s.finish(name, err, d.cache, false)
 	}
 	s.writeMu.Unlock()
-	if warn {
-		s.warn(name, err, d.cache)
+	if warn != nil {
+		s.warn(name, warn, d.cache)
 	}
 	return result
 }
 
-// finish accounts for a mutation while writeMu is held. Logging is done
-// separately, after release of the lock.
-func (s *shared) finish(name string, err error, cache, queued bool) (bool, error) {
+// finish accounts for a mutation while writeMu is held. It returns the
+// error to log, nil when no warning is due, and the error for the caller.
+// Logging is done separately, after release of the lock.
+func (s *shared) finish(name string, err error, cache, queued bool) (warn, result error) {
 	if err == nil {
-		return false, nil
+		return nil, nil
 	}
 	s.mu.Lock()
 	if cache || queued {
@@ -129,10 +130,16 @@ func (s *shared) finish(name string, err error, cache, queued bool) (bool, error
 		first := !s.warned[name]
 		s.warned[name] = true
 		s.mu.Unlock()
-		return first, err
+		if !first {
+			return nil, err
+		}
+		return err, err
 	}
 	s.mu.Unlock()
-	return s.degrade(err), memoryError(err)
+	if !s.degrade(err) {
+		return nil, memoryError(err)
+	}
+	return err, memoryError(err)
 }
 
 // Glob lists names relative to this view. A memory-only directory without
