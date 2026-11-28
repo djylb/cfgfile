@@ -115,7 +115,7 @@ func TestWatch(t *testing.T) {
 	// Atomic replace by rename, same size as before.
 	tmp := e.path + ".new"
 	mustWrite(t, tmp, []byte(strings.Replace(v2, `"debug"`, `"error"`, 1)+"// tail\n"), 0o644)
-	if err := os.Rename(tmp, e.path); err != nil {
+	if err := externalReplace(tmp, e.path); err != nil {
 		t.Fatal(err)
 	}
 	if c := e.change(); c.New.Log.Level != "error" {
@@ -266,5 +266,20 @@ func TestWatchLifetime(t *testing.T) {
 	}
 	if n := runtime.NumGoroutine(); n > base {
 		t.Fatalf("goroutines: %d > %d", n, base)
+	}
+}
+
+// externalReplace renames like an outside editor. On Windows a plain rename
+// over a file fails with access denied while any handle is open on the
+// target, such as the watcher's read or a virus scanner, so editors retry
+// for a bounded time; the test does the same.
+func externalReplace(from, to string) error {
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		err := os.Rename(from, to)
+		if err == nil || runtime.GOOS != "windows" || !errors.Is(err, os.ErrPermission) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
