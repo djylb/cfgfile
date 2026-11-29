@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/djylb/lifecycle/rt"
 )
 
 // ErrNotDurable indicates the rename committed but the parent sync failed.
-var ErrNotDurable = errors.New("cfgfile: file replaced, but the directory sync failed")
+var ErrNotDurable = rt.ErrNotDurable
 
 // WritePolicy selects how to handle an existing entry.
 type WritePolicy int
@@ -74,12 +76,12 @@ func WriteFileFunc(path string, perm fs.FileMode, policy WritePolicy, write func
 	if err = f.Close(); err != nil {
 		return err
 	}
-	if err = replaceFile(f.Name(), path, policy); err != nil {
+	if err = replaceFile(f.Name(), path); err != nil {
 		return err
 	}
 	committed = true
 	if serr := SyncDir(dir); serr != nil {
-		return fmt.Errorf("%w: %w", ErrNotDurable, serr)
+		return fmt.Errorf("cfgfile: %w: %w", ErrNotDurable, serr)
 	}
 	return nil
 }
@@ -139,6 +141,9 @@ func discard(f *os.File) error {
 // IsTempName recognizes reserved temporary names, including older names
 // written without the hyphen before the random suffix.
 func IsTempName(base string) bool {
+	if suffix, ok := strings.CutPrefix(base, ".publish-"); ok {
+		return len(suffix) == 26 && strings.Trim(suffix, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
+	}
 	i := strings.LastIndex(base, ".tmp")
 	if i <= 1 || !strings.HasPrefix(base, ".") {
 		return false

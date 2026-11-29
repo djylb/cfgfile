@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/djylb/cfgfile/internal/atomicfile"
+	"github.com/djylb/lifecycle/rt"
 )
 
 // Errors that may be matched with [errors.Is].
@@ -22,7 +22,7 @@ var (
 	ErrMemOnly       = errors.New("statefile: state in memory only")
 	ErrClosed        = errors.New("statefile: queue is closed")
 	ErrWriterStarted = errors.New("statefile: writer already started")
-	ErrNotDurable    = atomicfile.ErrNotDurable
+	ErrNotDurable    = rt.ErrNotDurable
 	errNoDir         = errors.New("no state directory")
 )
 

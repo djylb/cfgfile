@@ -52,10 +52,10 @@ func TestWriteFileSymlink(t *testing.T) {
 		t.Skip("no symlinks")
 	}
 	dir := t.TempDir()
-	target := filepath.Join(dir, "real.json")
+	target := filepath.Join(t.TempDir(), "real.json")
 	link := filepath.Join(dir, "link.json")
 	mustWrite(t, target, []byte("{}"), 0o640)
-	if err := os.Symlink("real.json", link); err != nil {
+	if err := os.Symlink(target, link); err != nil {
 		t.Skip(err)
 	}
 	if err := cfgfile.WriteFile(link, []byte("{\"a\":1}"), 0o600); err != nil {

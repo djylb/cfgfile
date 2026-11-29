@@ -350,8 +350,8 @@ func saveCheckpoint(root string, offset int) error {
   enables warnings, and `Options.Now` supplies a clock for drain tests.
 - Use `Probe` to check write access and `Cleanup` to remove interrupted
   temporary files in a directory you have exclusive access to. State
-  storage reserves `.<name>.tmp-<digits>`, `.<name>.tmp<digits>` and
-  `.statefile-probe-*`. A directory view created with `Sub` shares the
+  storage reserves `.publish-*`, `.<name>.tmp-<digits>`,
+  `.<name>.tmp<digits>` and `.statefile-probe-*`. A directory view created with `Sub` shares the
   queue and persistence policy. Names are relative and slash-separated.
 - Both configuration and state writes sync a temporary file before
   replacing the destination. Configuration writes follow the final
@@ -361,7 +361,8 @@ func saveCheckpoint(root string, offset int) error {
   use `SyncDir` on the parent for a durability barrier after removals
   or writes that create parent directories. Directory sync is best
   effort on ports without directory syncing.
-- Use a trusted root with `OSFS`, which follows parent symlinks. For
+- Use a trusted root with `OSFS`, which keeps state paths within that root.
+  Use configuration writes when a final symlink points outside it. For
   exclusive access across processes, use `Lock` and close the returned
   handle. Leave the lock file in place. Unsupported platforms report
   `errors.ErrUnsupported`. Tests and other storage implementations can

@@ -4,7 +4,6 @@ package atomicfile
 
 import (
 	"errors"
-	"io"
 	"os"
 )
 
@@ -19,8 +18,3 @@ func Unlock(*os.File) error { return nil }
 
 // ReadOnlyFS reports whether the filesystem rejected a write as read-only.
 func ReadOnlyFS(error) bool { return false }
-
-// TryLock tries to open an advisory lock; closes release successful locks.
-func TryLock(path string) (io.Closer, error) {
-	return nil, &os.PathError{Op: "lock", Path: path, Err: errors.ErrUnsupported}
-}

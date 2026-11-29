@@ -3,7 +3,6 @@
 package atomicfile
 
 import (
-	"io"
 	"os"
 	"syscall"
 	"unsafe"
@@ -38,17 +37,3 @@ func Unlock(f *os.File) error {
 
 // ReadOnlyFS reports whether the filesystem rejected a write as read-only.
 func ReadOnlyFS(error) bool { return false }
-
-// TryLock opens a handle that shares reads but prevents other writers.
-func TryLock(path string) (io.Closer, error) {
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		return nil, &os.PathError{Op: "lock", Path: path, Err: err}
-	}
-	h, err := syscall.CreateFile(name, syscall.GENERIC_READ|syscall.GENERIC_WRITE,
-		syscall.FILE_SHARE_READ, nil, syscall.OPEN_ALWAYS, syscall.FILE_ATTRIBUTE_NORMAL, 0)
-	if err != nil {
-		return nil, &os.PathError{Op: "lock", Path: path, Err: err}
-	}
-	return os.NewFile(uintptr(h), path), nil
-}
