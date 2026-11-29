@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
+	"github.com/djylb/lifecycle/rt"
 )
 
 // Errors of this package; test with errors.Is.
@@ -24,7 +24,7 @@ var (
 	ErrConflict     = errors.New("cfgfile: file changed since it was read")
 	ErrOverridden   = errors.New("cfgfile: value set by a flag or environment variable was changed")
 	ErrNotPersisted = errors.New("cfgfile: migrated configuration not written back")
-	ErrNotDurable   = atomicfile.ErrNotDurable
+	ErrNotDurable   = rt.ErrNotDurable
 	ErrUnknown      = errors.New("unknown member")
 	ErrEncoding     = errors.New("cfgfile: unsupported file encoding")
 	ErrRemoved      = errors.New("cfgfile: configuration file removed")
@@ -52,16 +52,12 @@ const (
 // Options configures Load and Open. A nil *Options is the zero value: an
 // unversioned file, no environment, no flags.
 type Options struct {
-	// Version is the file version this program reads and writes. Zero
-	// means unversioned: no version member is required or written.
-	Version int
-	// VersionField is the top-level member holding the version; default
-	// "version".
-	VersionField string
+	// FS supplies a rooted filesystem for reading and writing. Names
+	// must be slash-separated and relative to its root. A nil FS uses
+	// native operating-system paths.
+	FS rt.FS
 	// Migrations[N] migrates version N to N+1.
 	Migrations map[int]Migration
-	// EnvPrefix enables environment overlay ("" disables it); see Field.
-	EnvPrefix string
 	// LookupEnv reads the environment; default os.LookupEnv.
 	LookupEnv func(string) (string, bool)
 	// Flags is read after it has been parsed: every flag that was set on
@@ -71,6 +67,14 @@ type Options struct {
 	// Limits bounds parsing; nil uses the jwcc defaults. Files larger than
 	// Limits.MaxSize (twice that for UTF-16) are not read.
 	Limits *jwcc.Limits
+	// VersionField is the top-level member holding the version; default
+	// "version".
+	VersionField string
+	// EnvPrefix enables environment overlay ("" disables it); see Field.
+	EnvPrefix string
+	// Version is the file version this program reads and writes. Zero
+	// means unversioned: no version member is required or written.
+	Version int
 	// Unknown selects how unknown members are handled.
 	Unknown Unknown
 	// NewFilePerm is the mode of a file this package creates; default 0600.
@@ -84,12 +88,9 @@ type Options struct {
 	// NewFileCRLF makes a file this package creates use CRLF line endings
 	// instead of LF. Existing files keep their own line endings.
 	NewFileCRLF bool
-	// LockWrites makes every write (Save, Update, Persist) hold an
-	// advisory lock on <path>.lock from the conflict check to the rename,
-	// so that cooperating processes cannot interleave writes. Readers never
-	// take it. It uses flock on Linux, macOS and the BSDs and LockFileEx on
-	// Windows, and does nothing elsewhere or when the directory is not
-	// writable. The lock file is left in place.
+	// LockWrites serializes cooperating Save, Update and migration writes
+	// from the final conflict check through publication. The FS reserves
+	// <path>.lock until the write finishes. Unsupported locks are skipped.
 	LockWrites bool
 }
 

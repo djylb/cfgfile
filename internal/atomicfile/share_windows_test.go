@@ -29,7 +29,7 @@ func TestReplaceRetry(t *testing.T) {
 			dir := t.TempDir()
 			from, to := filepath.Join(dir, "source"), filepath.Join(dir, "destination")
 			for _, path := range []string{from, to} {
-				if err := WriteFile(path, []byte(path), 0o600, Replace); err != nil {
+				if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -85,11 +85,11 @@ func TestRootReplaceLongPath(t *testing.T) {
 	}
 	defer func() { _ = root.Close() }()
 	const path = "state"
-	if writeErr := WriteRootFile(root, path, []byte("old"), 0o600); writeErr != nil {
+	if writeErr := WriteFileFunc(NativeFS{root}, path, 0o600, put("old")); writeErr != nil {
 		t.Fatal(writeErr)
 	}
 	t.Run("closed", func(t *testing.T) {
-		if writeErr := WriteRootFile(root, path, []byte("old"), 0o600); writeErr != nil {
+		if writeErr := WriteFileFunc(NativeFS{root}, path, 0o600, put("old")); writeErr != nil {
 			t.Fatal(writeErr)
 		}
 	})
@@ -104,7 +104,7 @@ func TestRootReplaceLongPath(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = old.Close() }()
-		if writeErr := WriteRootFile(root, path, []byte("new"), 0o600); writeErr != nil {
+		if writeErr := WriteFileFunc(NativeFS{root}, path, 0o600, put("new")); writeErr != nil {
 			t.Fatal(writeErr)
 		}
 		if got, readErr := io.ReadAll(old); readErr != nil || string(got) != "old" {
@@ -114,4 +114,11 @@ func TestRootReplaceLongPath(t *testing.T) {
 			t.Fatalf("current file: %q, %v", got, readErr)
 		}
 	})
+}
+
+func put(s string) func(io.Writer) error {
+	return func(w io.Writer) error {
+		_, err := io.WriteString(w, s)
+		return err
+	}
 }

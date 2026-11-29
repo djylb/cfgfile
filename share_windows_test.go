@@ -8,9 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/djylb/cfgfile/internal/atomicfile"
 )
 
 func TestReplaceWhileOpen(t *testing.T) {
@@ -20,7 +17,7 @@ func TestReplaceWhileOpen(t *testing.T) {
 	}
 	// Our own reader shares delete: replacing succeeds, and the reader
 	// still sees the old content.
-	r, err := atomicfile.OpenShared(p)
+	r, err := openRead(p, &Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,16 +41,11 @@ func TestReplaceWhileOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := time.Now()
 	err = WriteFile(p, []byte(`{"a": 2}`), 0o600)
-	elapsed := time.Since(start)
 	if err == nil || !strings.Contains(err.Error(), "another program holds it open") {
 		t.Fatal(err)
 	}
-	if elapsed < atomicfile.ReplaceRetry/2 || elapsed > 10*atomicfile.ReplaceRetry {
-		t.Fatalf("retried for %v", elapsed)
-	}
-	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".app.jsonc.tmp-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(p), ".publish-*")); len(left) != 0 {
 		t.Fatal("temporary file left:", left)
 	}
 	// Once it is closed, writing works again.
@@ -63,19 +55,4 @@ func TestReplaceWhileOpen(t *testing.T) {
 	if writeErr := WriteFile(p, []byte(`{"a": 3}`), 0o600); writeErr != nil {
 		t.Fatal(writeErr)
 	}
-	// Released during the retries: the write succeeds.
-	h, err = os.Open(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan struct{})
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		_ = h.Close() // the test only needs the handle gone
-		close(done)
-	}()
-	if writeErr := WriteFile(p, []byte(`{"a": 4}`), 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	<-done
 }

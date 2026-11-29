@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/djylb/cfgfile/internal/atomicfile"
 	"github.com/djylb/cfgfile/jwcc"
+	"github.com/djylb/lifecycle/rt"
 )
 
 // snapshot identifies the content of a file as it was read. The zero
@@ -59,7 +59,7 @@ func readCurrent(path string, s snapshot, o *Options) ([]byte, error) {
 // If only the final directory sync fails, the file has been replaced and
 // the error wraps ErrNotDurable.
 func WriteFile(path string, data []byte, perm fs.FileMode) error {
-	return atomicfile.WriteFile(path, data, perm, atomicfile.Preserve)
+	return WriteFileWithOptions(path, data, perm, WriteOptions{})
 }
 
 // ErrInvalid reports invalid arguments to an atomic write.
@@ -68,22 +68,21 @@ var ErrInvalid = errors.New("cfgfile: invalid write arguments")
 // WriteOptions configures atomic file writes. The zero value preserves
 // the destination mode and follows a final symbolic link.
 type WriteOptions struct {
+	// FS supplies a rooted filesystem. Names must be slash-separated,
+	// relative to its root. A nil FS uses native operating-system paths.
+	FS rt.FS
 	// ReplacePermissions uses the requested mode even for an existing
 	// file. It replaces a final symbolic link instead of following it.
 	ReplacePermissions bool
 }
 
-func (o WriteOptions) policy() atomicfile.WritePolicy {
-	if o.ReplacePermissions {
-		return atomicfile.Replace
-	}
-	return atomicfile.Preserve
-}
-
 // WriteFileWithOptions writes data atomically as WriteFile does, with opts
 // selecting how to handle the existing destination.
 func WriteFileWithOptions(path string, data []byte, perm fs.FileMode, opts WriteOptions) error {
-	return atomicfile.WriteFile(path, data, perm, opts.policy())
+	return WriteFileFuncWithOptions(path, perm, opts, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
 }
 
 // WriteFileFunc streams data to an atomic replacement with the same mode
@@ -100,7 +99,17 @@ func WriteFileFuncWithOptions(path string, perm fs.FileMode, opts WriteOptions, 
 	if write == nil {
 		return fmt.Errorf("%w: nil file writer", ErrInvalid)
 	}
-	return atomicfile.WriteFileFunc(path, perm, opts.policy(), write)
+	target, err := atomicfile.OpenPath(opts.FS, path, !opts.ReplacePermissions)
+	if err != nil {
+		return err
+	}
+	defer target.Close()
+	if !opts.ReplacePermissions {
+		if info, err := target.Stat(target.Name); err == nil {
+			perm = info.Mode().Perm()
+		}
+	}
+	return atomicfile.WriteFileFunc(target.FS, target.Name, perm, write)
 }
 
 // BackupPath is the name of the backup taken before migrating path from
@@ -108,31 +117,28 @@ func WriteFileFuncWithOptions(path string, perm fs.FileMode, opts WriteOptions, 
 func BackupPath(path string, v int) string { return path + ".v" + strconv.Itoa(v) + ".bak" }
 
 // backup copies orig to BackupPath unless a backup exists.
-func backup(path string, orig []byte, v int) error {
-	perm := fs.FileMode(0o600)
-	if st, err := os.Stat(path); err == nil {
-		perm = st.Mode().Perm()
+func backup(path string, orig []byte, v int, o *Options) error {
+	perm := o.perm()
+	if target, err := atomicfile.OpenPath(o.FS, path, true); err == nil {
+		if st, err := target.Stat(target.Name); err == nil {
+			perm = st.Mode().Perm()
+		}
+		target.Close()
 	}
-	f, err := os.OpenFile(BackupPath(path, v), os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	err := createFile(BackupPath(path, v), orig, perm, o.FS)
 	if errors.Is(err, fs.ErrExist) {
 		return nil
 	}
+	return err
+}
+
+func createFile(path string, data []byte, perm fs.FileMode, fsys rt.FS) error {
+	target, err := atomicfile.OpenPath(fsys, path, false)
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(orig)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		if rerr := os.Remove(f.Name()); rerr != nil {
-			err = errors.Join(err, rerr)
-		}
-	}
-	return err
+	defer target.Close()
+	return atomicfile.CreateFile(target.FS, target.Name, data, perm)
 }
 
 func persist(path string, orig, text []byte, from int, snap snapshot, o *Options) error {
@@ -144,10 +150,10 @@ func persist(path string, orig, text []byte, from int, snap snapshot, o *Options
 	if _, err := readCurrent(path, snap, o); err != nil {
 		return err
 	}
-	if err := backup(path, orig, from); err != nil {
+	if err := backup(path, orig, from, o); err != nil {
 		return err
 	}
-	return WriteFile(path, text, 0o600)
+	return WriteFileWithOptions(path, text, o.perm(), WriteOptions{FS: o.FS})
 }
 
 // update edits the file at path through fn, writes it back atomically
@@ -161,11 +167,6 @@ func persist(path string, orig, text []byte, from int, snap snapshot, o *Options
 // The check and the rename are not atomic together: a writer that bypasses
 // this package can still be overwritten in that window.
 func update[T any](path string, snap snapshot, o *Options, fn func(doc *jwcc.Value) error) ([]byte, error) {
-	unlock, err := lockWrites(path, o)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 	data, err := readCurrent(path, snap, o)
 	if err != nil {
 		return nil, err
@@ -212,13 +213,22 @@ func update[T any](path string, snap snapshot, o *Options, fn func(doc *jwcc.Val
 			return nil, &Error{File: path, Err: err}
 		}
 	}
+	unlock, err := lockWrites(path, o)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if _, err = readCurrent(path, snap, o); err != nil {
+		return nil, err
+	}
+
 	if snap.exists && ver < o.Version {
-		if err = backup(path, data, ver); err != nil {
+		if err = backup(path, data, ver, o); err != nil {
 			return nil, err
 		}
 	}
 	out := encodeText(text, enc)
-	err = WriteFile(path, out, o.perm())
+	err = WriteFileWithOptions(path, out, o.perm(), WriteOptions{FS: o.FS})
 	if err != nil && !errors.Is(err, ErrNotDurable) {
 		return nil, err
 	}

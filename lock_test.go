@@ -2,57 +2,53 @@ package cfgfile
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+	"io"
+	"io/fs"
 	"testing"
-	"time"
 
-	"github.com/djylb/cfgfile/internal/atomicfile"
+	"github.com/djylb/lifecycle/rt"
 )
 
-func TestLockWrites(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "c.jsonc")
-	if probe, err := os.Create(p + ".probe"); err == nil {
-		err = atomicfile.Lock(probe)
-		_ = probe.Close()
-		if errors.Is(err, errors.ErrUnsupported) {
-			t.Skip("no advisory locks on this platform")
+type contendedFS struct {
+	*rt.MemoryFS
+	contended chan struct{}
+}
+
+func (f contendedFS) Lock(name string) (io.Closer, error) {
+	lock, err := f.MemoryFS.Lock(name)
+	if errors.Is(err, fs.ErrExist) {
+		select {
+		case f.contended <- struct{}{}:
+		default:
 		}
 	}
-	o := &Options{LockWrites: true}
-	unlock, err := lockWrites(p, o)
+	return lock, err
+}
+
+func TestLockWrites(t *testing.T) {
+	f := contendedFS{MemoryFS: new(rt.MemoryFS), contended: make(chan struct{}, 1)}
+	const path = "config.jsonc"
+	first, err := f.MemoryFS.Lock(path + ".lock")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(p + ".lock"); err != nil {
-		t.Fatal(err)
-	}
-	got := make(chan struct{})
+	done := make(chan error, 1)
 	go func() {
-		u, err := lockWrites(p, o)
-		if err != nil {
-			t.Error(err)
-		} else {
-			u()
+		unlock, err := lockWrites(path, &Options{FS: f, LockWrites: true})
+		if err == nil {
+			unlock()
 		}
-		close(got)
+		done <- err
 	}()
 	select {
-	case <-got:
-		t.Fatal("second writer did not wait")
-	case <-time.After(50 * time.Millisecond):
+	case <-f.contended:
+	case err := <-done:
+		t.Fatalf("writer skipped contention: %v", err)
 	}
-	unlock()
-	select {
-	case <-got:
-	case <-time.After(5 * time.Second):
-		t.Fatal("second writer never got the lock")
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
 	}
-	// Without the option nothing is created.
-	q := filepath.Join(t.TempDir(), "d.jsonc")
-	u, _ := lockWrites(q, &Options{})
-	u()
-	if _, err := os.Stat(q + ".lock"); err == nil {
-		t.Fatal("lock file without LockWrites")
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,54 +1,83 @@
 package atomicfile
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"github.com/djylb/lifecycle/rt"
 )
 
-// WriteRootFile atomically publishes state within root. Config edits use
-// WriteFileFunc because preserving the target can follow an external link.
-func WriteRootFile(root *rt.OSFS, name string, data []byte, mode fs.FileMode) error {
-	return rt.Publish(rootPublisher{root}, name, bytes.NewReader(data), mode)
+// Path holds a name and its filesystem for one operation.
+type Path struct {
+	rt.FS
+	close func()
+	Name  string
 }
 
-type rootPublisher struct{ *rt.OSFS }
+// Close releases the native directory handle, if any.
+func (p Path) Close() { p.close() }
+
+// OpenPath binds a native path to its directory, or uses an injected root.
+func OpenPath(fsys rt.FS, name string, follow bool) (Path, error) {
+	if fsys != nil {
+		return Path{FS: fsys, Name: name, close: func() {}}, nil
+	}
+	if follow {
+		if info, err := os.Lstat(name); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			target, err := filepath.EvalSymlinks(name)
+			if err != nil {
+				return Path{}, err
+			}
+			name = target
+		}
+	}
+	root, err := rt.OpenOSFS(filepath.Dir(name))
+	if err != nil {
+		return Path{}, err
+	}
+	return Path{FS: NativeFS{root}, Name: filepath.Base(name), close: func() { _ = root.Close() }}, nil
+}
+
+// NativeFS adapts platform-specific write semantics around an OS root.
+type NativeFS struct{ *rt.OSFS }
+
+type nativePublisher struct{ NativeFS }
 
 //nolint:ireturn // The filesystem interface requires this result type.
-func (p rootPublisher) Create(name string, mode fs.FileMode) (rt.WriteFileHandle, error) {
-	handle, err := p.OSFS.Create(name, mode)
+func (f nativePublisher) Create(name string, mode fs.FileMode) (rt.WriteFileHandle, error) {
+	handle, err := f.NativeFS.Create(name, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	// The mode of a state replacement is explicitly requested, including
-	// bits the process umask would remove during Create.
-	f, ok := handle.(*os.File)
+	file, ok := handle.(*os.File)
 	if !ok {
-		return nil, errors.Join(fmt.Errorf("cfgfile: cannot set mode of temporary file %s", name), handle.Close(), p.Remove(name))
+		return nil, errors.Join(fmt.Errorf("cfgfile: cannot set mode of temporary file %s", name), handle.Close(), f.Remove(name))
 	}
-	if err := f.Chmod(mode); err != nil && runtime.GOOS != goosWindows && runtime.GOOS != goosPlan9 {
-		return nil, errors.Join(err, f.Close(), p.Remove(name))
-	}
-	return handle, nil
+	return publishFile{File: file, mode: mode}, nil
 }
 
-func (p rootPublisher) Replace(from, to string) error {
-	return replaceRoot(p.OSFS, from, to)
+type publishFile struct {
+	*os.File
+	mode fs.FileMode
 }
 
-func (p rootPublisher) SyncDir(name string) error { return SyncRootDir(p.OSFS, name) }
+func (f publishFile) Sync() error {
+	if err := f.Chmod(f.mode); err != nil && runtime.GOOS != "windows" && runtime.GOOS != "plan9" {
+		return err
+	}
+	return f.File.Sync()
+}
 
-// SyncRootDir syncs name through an open root where supported.
-func SyncRootDir(root *rt.OSFS, name string) error {
+// SyncDir requests persistence of the directory entries on supported ports.
+func (f NativeFS) SyncDir(name string) error {
 	switch runtime.GOOS {
-	case goosPlan9, "js", "wasip1":
-		return nil
+	case "plan9", "js", "wasip1":
+		return nil // Directory handles on these targets cannot be synced.
 	default:
-		return root.SyncDir(name)
+		return f.OSFS.SyncDir(name)
 	}
 }

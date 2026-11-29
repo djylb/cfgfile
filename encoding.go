@@ -136,7 +136,8 @@ func readFile(path string, o *Options) (_ []byte, err error) {
 		limit = int64(o.Limits.MaxSize)
 	}
 	limit = 2*limit + 2 // UTF-16 with its byte order mark
-	f, err := atomicfile.OpenShared(path)
+	o = orDefault(o)
+	f, err := openRead(path, o)
 	if err != nil {
 		return nil, err
 	}
@@ -153,4 +154,13 @@ func readFile(path string, o *Options) (_ []byte, err error) {
 		return nil, &Error{File: path, Err: fmt.Errorf("%w: more than %d bytes", jwcc.ErrTooLarge, limit)}
 	}
 	return data, nil
+}
+
+func openRead(path string, o *Options) (io.ReadCloser, error) {
+	target, err := atomicfile.OpenPath(o.FS, path, true)
+	if err != nil {
+		return nil, err
+	}
+	defer target.Close()
+	return target.Open(target.Name)
 }

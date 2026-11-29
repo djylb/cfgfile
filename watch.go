@@ -89,7 +89,9 @@ func (f *File[T]) Watch(ctx context.Context, wo WatchOptions[T]) (*Watcher, erro
 	ctx, cancel := context.WithCancel(ctx)
 	w := &Watcher{reload: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
 	p := &poller[T]{f: f, w: w, wo: wo}
-	p.stat, _ = os.Stat(f.path)
+	if f.o.FS == nil {
+		p.stat, _ = os.Stat(f.path)
+	}
 	go p.run(ctx)
 	return w, nil
 }
@@ -177,6 +179,11 @@ func (p *poller[T]) run(ctx context.Context) {
 // stat, and whether its modification time is so recent that a coarse
 // clock could hide a further write (then only the hash can tell).
 func (p *poller[T]) changed() (moved, recent bool) {
+	if p.f.o.FS != nil {
+		// An injected filesystem may lack stable file IDs or timestamps.
+		// Schedule a content check each poll.
+		return false, true
+	}
 	st, err := os.Stat(p.f.path)
 	if err != nil {
 		moved = p.stat != nil

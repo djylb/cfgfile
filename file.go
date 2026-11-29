@@ -105,7 +105,13 @@ func (f *File[T]) save(v *T, writeOverridden bool) error {
 // Update fails with ErrConflict until Reload succeeds; a running Watch
 // reports the error through OnError.
 func (f *File[T]) Update(fn func(doc *jwcc.Value) error) error {
-	return f.write(func(*Result[T]) (func(*jwcc.Value) error, error) { return fn, nil })
+	return f.write(func(*Result[T]) (func(*jwcc.Value) error, error) {
+		return func(doc *jwcc.Value) error {
+			f.op.Unlock()
+			defer f.op.Lock()
+			return fn(doc)
+		}, nil
+	})
 }
 
 // write runs one write under the op lock: prep sees the value in effect at

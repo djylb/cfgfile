@@ -65,7 +65,10 @@ func (f OSFS) WriteFile(name string, data []byte, mode fs.FileMode) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	return atomicfile.WriteRootFile(root, name, data, mode)
+	return atomicfile.WriteFileFunc(atomicfile.NativeFS{OSFS: root}, name, mode, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
 }
 
 // SyncDir syncs name and its ancestors through Root where supported.
@@ -76,7 +79,7 @@ func (f OSFS) SyncDir(name string) error {
 	}
 	defer func() { _ = root.Close() }()
 	for {
-		if err := atomicfile.SyncRootDir(root, name); err != nil {
+		if err := (atomicfile.NativeFS{OSFS: root}).SyncDir(name); err != nil {
 			return err
 		}
 		if name == "." {
