@@ -111,5 +111,5 @@ or `ReadFile` and `WriteFile` for raw bytes. Use `Put` to queue updates and
 `Flush` to write them synchronously. To flush periodically, run `Run(ctx)`
 in a task your application owns. Paths are slash-separated and relative to
 the state directory. Use `Sub` for a directory view and `Cache` for
-disposable data. For exclusive access, call `Lock`, close the returned
-handle at the end of the operation and leave the lock file in place.
+disposable data. For exclusive access, call `Lock` and close the returned
+handle at the end of the operation; the lock file exists only while held.
