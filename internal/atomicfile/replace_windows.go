@@ -14,6 +14,7 @@ const errSharingViolation syscall.Errno = 32
 // ReplaceRetry bounds the accumulated windows between replacement attempts.
 const ReplaceRetry = time.Second
 
+// Replace replaces to with from, retrying while another program holds the file open.
 func (f NativeFS) Replace(from, to string) error {
 	return retryReplace(to, func() error { return f.OSFS.Replace(from, to) }, time.Sleep)
 }
