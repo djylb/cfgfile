@@ -476,6 +476,14 @@ func (c *checker) tree(v *jwcc.Value, t reflect.Type, p jwcc.Path) error {
 					continue
 				}
 				err := at(m.Name.Start, cp, ErrUnknown)
+				// encoding/json accepts case-insensitive field names. Such a
+				// member cannot be ignored by UnknownWarn: decoding it would
+				// silently change a known field despite the warning.
+				for name := range byName {
+					if strings.EqualFold(key, name) {
+						return err
+					}
+				}
 				switch c.unknown {
 				case UnknownReject:
 					return err

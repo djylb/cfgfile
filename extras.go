@@ -2,7 +2,6 @@ package cfgfile
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -130,7 +129,7 @@ func Locate(name string, dirs ...string) (string, error) {
 func Redacted[T any](v *T) any {
 	x, err := toTree(reflect.ValueOf(v).Elem(), true)
 	if err != nil {
-		return fmt.Sprintf("<%v>", err)
+		return "<redaction failed>"
 	}
 	return x
 }
@@ -202,13 +201,24 @@ func template(b *bytes.Buffer, v reflect.Value, o *Options, top, secret bool, de
 			}
 			b.WriteString("}")
 		case sec || !ok:
-			out, err := json.Marshal(reflect.Zero(m.typ).Interface())
+			x, err := zeroFieldTree(v.Type().FieldByIndex(m.index))
 			if err != nil {
 				return err
 			}
-			b.Write(out)
+			out, err := marshal(x)
+			if err != nil {
+				return err
+			}
+			b.Write(bytes.TrimSpace(out))
 		default:
-			out, err := marshal(fv.Interface())
+			x, changed, err := secretTreeChanged(fv, true)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				x = fv.Interface()
+			}
+			out, err := marshal(x)
 			if err != nil {
 				return err
 			}

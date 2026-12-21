@@ -317,6 +317,9 @@ func toTree(v reflect.Value, redact bool) (any, error) {
 		return toTree(v.Elem(), redact)
 	}
 	if t.Kind() != reflect.Struct || opaque(t) {
+		if redact {
+			return secretTree(v, false)
+		}
 		return asTree(v.Interface())
 	}
 	m := map[string]any{}

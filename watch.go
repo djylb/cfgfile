@@ -158,8 +158,15 @@ func (p *poller[T]) run(ctx context.Context) {
 			debounce.Stop() // also drops a fired, unreceived debounce
 			p.check(true)
 		case <-tick.C:
-			if moved, recent := p.changed(); !pending && (moved || recent) {
+			moved, recent := p.changed()
+			switch {
+			case !pending && (moved || recent):
 				pending, rounds = true, 0
+				debounce.Reset(p.wo.Debounce)
+			case pending && moved && rounds < 10:
+				// changed records the new stat, so this observation must
+				// extend the quiet period here; the timer cannot rediscover it.
+				rounds++
 				debounce.Reset(p.wo.Debounce)
 			}
 		case <-debounce.C:

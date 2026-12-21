@@ -45,11 +45,23 @@ func members(t reflect.Type) []member {
 	seen := map[string]bool{}
 	visited := map[reflect.Type]bool{}
 	type level struct {
-		t     reflect.Type
-		index []int
+		t        reflect.Type
+		index    []int
+		repeated bool
+		secret   bool
 	}
-	cur := []level{{t, nil}}
+	cur := []level{{t: t}}
 	for len(cur) > 0 {
+		// The same embedded type reached twice at one depth contributes
+		// ambiguous fields, even though its structure is visited once.
+		counts := make(map[reflect.Type]int, len(cur))
+		for _, l := range cur {
+			n := 1
+			if l.repeated {
+				n = 2
+			}
+			counts[l.t] = min(2, counts[l.t]+n)
+		}
 		var next []level
 		var found []member
 		var tagged []bool
@@ -73,7 +85,7 @@ func members(t reflect.Type) []member {
 						ft = ft.Elem()
 					}
 					if ft.Kind() == reflect.Struct {
-						next = append(next, level{ft, idx})
+						next = append(next, level{t: ft, index: idx, repeated: counts[l.t] > 1, secret: l.secret || sf.Tag.Get("secret") == "true"})
 						continue
 					}
 				}
@@ -84,9 +96,13 @@ func members(t reflect.Type) []member {
 					name = sf.Name
 				}
 				found = append(found, member{name: name, index: idx, typ: sf.Type, doc: sf.Tag.Get("doc"),
-					secret: sf.Tag.Get("secret") == "true", noFlag: sf.Tag.Get("flag") == "-", noEnv: sf.Tag.Get("env") == "-",
+					secret: l.secret || sf.Tag.Get("secret") == "true", noFlag: sf.Tag.Get("flag") == "-", noEnv: sf.Tag.Get("env") == "-",
 					required: sf.Tag.Get("required") == "true", enum: enumTag(sf.Tag.Get("enum"))})
 				tagged = append(tagged, tagName != "")
+				if counts[l.t] > 1 {
+					found = append(found, found[len(found)-1])
+					tagged = append(tagged, tagName != "")
+				}
 			}
 		}
 		count, tags := map[string]int{}, map[string]int{}
@@ -142,7 +158,9 @@ type Field struct {
 	// Env+"_FILE" names a file holding the value instead.
 	Env string
 	// Doc is the field's doc tag.
-	Doc    string
+	Doc string
+	// Secret also covers composite leaves whose element types contain
+	// secret fields, since flags and environment values parse as a whole.
 	Secret bool
 	Type   reflect.Type
 	index  [][]int
@@ -179,7 +197,7 @@ func fieldsOf(t reflect.Type, o *Options) ([]Field, error) {
 				walk(ft, p, ix, depth+1, sec, nf, ne)
 				continue
 			}
-			f := Field{Path: p, Doc: m.doc, Secret: sec, Type: m.typ, index: ix}
+			f := Field{Path: p, Doc: m.doc, Secret: sec || containsSecret(m.typ, nil), Type: m.typ, index: ix}
 			if !nf {
 				f.Flag = p.String()
 			}
@@ -369,7 +387,7 @@ func DefineFlags[T any](fs *flag.FlagSet, o *Options) error {
 		}
 		l := &leafFlag{typ: f.Type, isBool: elem(f.Type).Kind() == reflect.Bool, secret: f.Secret}
 		if v, ok := f.peek(root); ok && !f.Secret {
-			l.text = formatLeaf(v)
+			l.text = formatFlagDefault(v)
 		}
 		fs.Var(l, f.Flag, usage)
 	}
