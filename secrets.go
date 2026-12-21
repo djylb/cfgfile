@@ -3,6 +3,7 @@ package cfgfile
 import (
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -50,11 +51,12 @@ func scrubSecrets(v reflect.Value, x any, zero bool, changed *bool) (any, error)
 			var err error
 			if m.secret {
 				*changed = true
-				if zero {
+				switch {
+				case zero:
 					obj[m.name], err = zeroFieldTree(v.Type().FieldByIndex(m.index))
-				} else if fv.IsZero() {
+				case fv.IsZero():
 					obj[m.name] = nil
-				} else {
+				default:
 					obj[m.name] = "[redacted]"
 				}
 			} else {
@@ -94,9 +96,16 @@ func scrubSecrets(v reflect.Value, x any, zero bool, changed *bool) (any, error)
 				}
 			}
 		}
+	default:
+		return x, nil
 	}
 	return x, nil
 }
+
+var (
+	errUnsupportedMapKey = errors.New("cfgfile: unsupported map key")
+	errNilTextMapKey     = errors.New("cfgfile: nil text marshaler interface map key")
+)
 
 func jsonMapKey(v reflect.Value) (string, error) {
 	var key string
@@ -107,7 +116,12 @@ func jsonMapKey(v reflect.Value) (string, error) {
 		if v.Kind() == reflect.Pointer && v.IsNil() {
 			return "", nil
 		}
-		b, err := v.Interface().(encoding.TextMarshaler).MarshalText()
+		m, ok := reflect.TypeAssert[encoding.TextMarshaler](v)
+		if !ok {
+			// A nil interface has no concrete text marshaler.
+			panic(errNilTextMapKey)
+		}
+		b, err := m.MarshalText()
 		if err != nil {
 			return "", err
 		}
@@ -117,7 +131,7 @@ func jsonMapKey(v reflect.Value) (string, error) {
 	case v.CanUint():
 		key = strconv.FormatUint(v.Uint(), 10)
 	default:
-		return "", fmt.Errorf("cfgfile: unsupported map key %v", v.Type())
+		return "", fmt.Errorf("%w %v", errUnsupportedMapKey, v.Type())
 	}
 	if !utf8.ValidString(key) {
 		// Match encoding/json's replacement of invalid UTF-8 in object keys.
@@ -144,22 +158,24 @@ func formatFlagDefault(v reflect.Value) string {
 	}
 	switch v.Kind() {
 	case reflect.Struct, reflect.Array, reflect.Slice, reflect.Map:
-		if !opaque(v.Type()) && !v.IsZero() {
-			x, changed, err := secretTreeChanged(v, true)
-			if err != nil {
-				return ""
-			}
-			if !changed {
-				return formatLeaf(original)
-			}
-			b, err := json.Marshal(x)
-			if err != nil {
-				return ""
-			}
-			return string(b)
+		if opaque(v.Type()) || v.IsZero() {
+			return formatLeaf(original)
 		}
+	default:
+		return formatLeaf(original)
 	}
-	return formatLeaf(original)
+	x, changed, err := secretTreeChanged(v, true)
+	if err != nil {
+		return ""
+	}
+	if !changed {
+		return formatLeaf(original)
+	}
+	b, err := json.Marshal(x)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // containsSecret marks a composite flag/environment leaf as sensitive when
@@ -207,9 +223,13 @@ func zeroFieldTree(field reflect.StructField) (any, error) {
 		Name: "Value", Type: field.Type,
 		Tag: reflect.StructTag("json:" + strconv.Quote(strings.Join(options, ","))),
 	}})
-	x, err := asTree(reflect.New(wrapper).Interface())
+	b, err := marshal(reflect.New(wrapper).Interface())
 	if err != nil {
 		return nil, err
 	}
-	return x.(map[string]any)["value"], nil
+	var obj map[string]any
+	if err := jsonDecoder(b).Decode(&obj); err != nil {
+		return nil, err
+	}
+	return obj["value"], nil
 }

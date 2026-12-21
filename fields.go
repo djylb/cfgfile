@@ -13,6 +13,8 @@ import (
 	"github.com/djylb/cfgfile/jwcc"
 )
 
+const enabledTagValue = "true"
+
 var (
 	textUnmarshaler = reflect.TypeFor[encoding.TextUnmarshaler]()
 	jsonUnmarshaler = reflect.TypeFor[json.Unmarshaler]()
@@ -85,7 +87,7 @@ func members(t reflect.Type) []member {
 						ft = ft.Elem()
 					}
 					if ft.Kind() == reflect.Struct {
-						next = append(next, level{t: ft, index: idx, repeated: counts[l.t] > 1, secret: l.secret || sf.Tag.Get("secret") == "true"})
+						next = append(next, level{t: ft, index: idx, repeated: counts[l.t] > 1, secret: l.secret || sf.Tag.Get("secret") == enabledTagValue})
 						continue
 					}
 				}
@@ -96,8 +98,8 @@ func members(t reflect.Type) []member {
 					name = sf.Name
 				}
 				found = append(found, member{name: name, index: idx, typ: sf.Type, doc: sf.Tag.Get("doc"),
-					secret: l.secret || sf.Tag.Get("secret") == "true", noFlag: sf.Tag.Get("flag") == "-", noEnv: sf.Tag.Get("env") == "-",
-					required: sf.Tag.Get("required") == "true", enum: enumTag(sf.Tag.Get("enum"))})
+					secret: l.secret || sf.Tag.Get("secret") == enabledTagValue, noFlag: sf.Tag.Get("flag") == "-", noEnv: sf.Tag.Get("env") == "-",
+					required: sf.Tag.Get("required") == enabledTagValue, enum: enumTag(sf.Tag.Get("enum"))})
 				tagged = append(tagged, tagName != "")
 				if counts[l.t] > 1 {
 					found = append(found, found[len(found)-1])

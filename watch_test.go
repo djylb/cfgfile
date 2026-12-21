@@ -124,8 +124,9 @@ func TestWatch(t *testing.T) {
 
 	// Invalid content keeps the previous value and reports a position.
 	e.put("{\"version\": 2,\n  \"log\": {\"levle\": \"x\"}}")
-	if err := e.err(); !strings.Contains(err.Error(), ":2:11: log.levle: unknown member") {
-		t.Fatal(err)
+	invalid := e.err()
+	if !strings.Contains(invalid.Error(), ":2:11: log.levle: unknown member") {
+		t.Fatal(invalid)
 	}
 	if e.f.Value().Log.Level != "error" {
 		t.Fatal("previous value lost")
@@ -133,8 +134,23 @@ func TestWatch(t *testing.T) {
 
 	// Removal, then re-creation.
 	must(t, os.Remove(e.path))
-	if err := e.err(); !errors.Is(err, cfgfile.ErrRemoved) {
-		t.Fatal(err)
+	deadline := time.After(5 * time.Second)
+removed:
+	for {
+		select {
+		case err := <-e.errs:
+			if errors.Is(err, cfgfile.ErrRemoved) {
+				break removed
+			}
+			// A poll can report the same invalid content before removal.
+			if err.Error() != invalid.Error() {
+				t.Fatal(err)
+			}
+		case c := <-e.changes:
+			t.Fatalf("unexpected change: %v", c.Changed)
+		case <-deadline:
+			t.Fatal("no removal delivered")
+		}
 	}
 	e.put(v2)
 	if c := e.change(); c.New.Log.Level != "debug" {

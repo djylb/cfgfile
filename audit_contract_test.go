@@ -284,7 +284,7 @@ func TestAuditAnonymousSecretTagIsInherited(t *testing.T) {
 type auditQuotedSecret struct {
 	Count int     `json:"count,string" secret:"true"`
 	Ready bool    `json:"ready,string" secret:"true"`
-	Name  string  `json:"name,string" secret:"true"`
+	Name  string  `json:"name,string"  secret:"true"`
 	Ratio float64 `json:"ratio,string" secret:"true"`
 	Maybe *int    `json:"maybe,string" secret:"true"`
 }
