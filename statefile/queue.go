@@ -3,6 +3,7 @@ package statefile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"slices"
 	"time"
@@ -11,6 +12,7 @@ import (
 // Put encodes v now and queues it for Run or Flush. Only the latest queued
 // value per name is kept. It returns encoding and name errors, ErrMemOnly
 // if persistence is disabled, or ErrClosed after Run starts shutting down.
+// While a Resume runs the value is queued and written if it succeeds.
 func (d Dir) Put(name string, v any, mode fs.FileMode) error {
 	p, err := d.name("put", name, false)
 	if err != nil {
@@ -24,12 +26,15 @@ func (d Dir) Put(name string, v any, mode fs.FileMode) error {
 		return err
 	}
 	s := d.s
+	if d.resume != nil {
+		return d.WriteFile(name, data, mode)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return ErrClosed
 	}
-	if s.reason != nil {
+	if s.reason != nil && s.resume == nil { // else decided when the Resume ends
 		return memoryError(s.reason)
 	}
 	if s.pending == nil {
@@ -52,6 +57,9 @@ func (d Dir) Put(name string, v any, mode fs.FileMode) error {
 // a second invocation. Write failures are reported through Failed, Logger
 // and Degraded. Synchronous file operations are still available after Run.
 func (d Dir) Run(ctx context.Context) error {
+	if d.resume != nil {
+		return errors.New("statefile: Run within Resume")
+	}
 	if d.s == nil {
 		return nil
 	}
@@ -96,6 +104,9 @@ func (s *shared) drain(deadline time.Time) {
 // first error encountered. It can run concurrently with Run. Concurrent
 // producers can extend the flush; stop them first to drain a fixed queue.
 func (d Dir) Flush() error {
+	if d.resume != nil {
+		return errors.New("statefile: Flush within Resume")
+	}
 	if d.s == nil {
 		return nil
 	}

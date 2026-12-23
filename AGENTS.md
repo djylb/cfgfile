@@ -18,6 +18,8 @@
 - No global mutable state; `Options` are only read. The only goroutine is
   the one per `Watcher` (documented in `Watch`); start no other. Never hold
   a lock of this package while running a callback.
+  The sole exception is Dir.Resume, which holds the directory write lock
+  while its owner restores state through the supplied view.
 - Rewrites keep the file's encoding, byte order mark and line endings;
   never replace undecodable bytes.
 - File writes go through `WriteFile` (temp file, fsync, rename, directory

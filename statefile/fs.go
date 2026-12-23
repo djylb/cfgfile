@@ -79,6 +79,9 @@ func (d Dir) mutate(name string, supersede, allowMissing bool, op func(FS) error
 		return ErrMemOnly
 	}
 	s := d.s
+	if d.resume != nil {
+		return d.resume.mutate(s, d.cache, allowMissing, op)
+	}
 	s.writeMu.Lock()
 	if cause := d.cause(); cause != nil {
 		s.writeMu.Unlock()
@@ -250,6 +253,9 @@ func (d Dir) Probe() error {
 // processes and independently opened views are excluded from writing.
 // Cleanup is a no-op in memory-only mode; errors leave persistence enabled.
 func (d Dir) Cleanup() error {
+	if d.resume != nil {
+		return errors.New("statefile: Cleanup within Resume")
+	}
 	if d.s == nil {
 		return nil
 	}

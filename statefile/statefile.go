@@ -81,6 +81,7 @@ type shared struct {
 	failed  int64
 	writeMu sync.Mutex // serializes backend mutations and queue consumption
 	mu      sync.Mutex // protects state and the queue
+	resume  *resumption
 	started bool
 	closed  bool
 }
@@ -97,7 +98,8 @@ type putReq struct {
 // Opens are independent; use Lock for exclusive access across processes.
 type Dir struct {
 	s      *shared
-	prefix string // "." or a valid relative slash-separated path
+	resume *resumption // the Resume this view may write in
+	prefix string      // "." or a valid relative slash-separated path
 	cache  bool
 }
 
@@ -191,13 +193,18 @@ func (d Dir) Label() string {
 	return Label(r)
 }
 
-// Degrade permanently disables writes on all views, discards pending writes
-// and counts them as failed. The first cause wins. A nil cause has no effect.
+// Degrade disables writes on all views until Resume brings them back,
+// discards pending writes and counts them as failed. The first cause wins.
+// A nil cause has no effect. On the view of a Resume it makes that fail.
 func (d Dir) Degrade(cause error) {
 	if d.s == nil || cause == nil {
 		return
 	}
 	s := d.s
+	if d.resume != nil {
+		d.resume.fail(cause)
+		return
+	}
 	s.writeMu.Lock()
 	first := s.degrade(cause)
 	s.writeMu.Unlock()
