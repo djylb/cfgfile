@@ -123,7 +123,7 @@ func TestResumeFails(t *testing.T) {
 		requireOK(t, d.Resume(func(Dir) error { return nil }))
 	})
 	t.Run("no write possible", func(t *testing.T) {
-		never := func(Dir) error { t.Error("called"); return nil }
+		never := func(Dir) error { t.Error("called"); return fs.ErrInvalid }
 		assertError(t, Dir{}.Resume(never), ErrMemOnly)
 		assertError(t, Open(nil, Options{}).Resume(never), ErrMemOnly)
 		ro := Open(newRecordingFS(t), Options{ReadOnly: fs.ErrPermission})
