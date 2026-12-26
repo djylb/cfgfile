@@ -56,7 +56,7 @@ func Open[T any](path string, o *Options) (*File[T], error) {
 // Path returns the file's path.
 func (f *File[T]) Path() string { return f.path }
 
-// Dir returns the directory relative Path fields are resolved against.
+// Dir returns the directory relative FilePath fields are resolved against.
 func (f *File[T]) Dir() string { return filepath.Dir(f.path) }
 
 // Value returns a copy of the configuration in effect. The copy is

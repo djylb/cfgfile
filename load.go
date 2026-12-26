@@ -189,7 +189,7 @@ func (e *msgError) Unwrap() error { return e.err }
 //     then decode strictly: unknown members (see Options.Unknown), null for
 //     non-pointer fields, and members that differ from a field name only in
 //     case are errors. The top-level "$schema" member and, when versioned,
-//     the version member are always allowed. Relative Path fields are
+//     the version member are always allowed. Relative FilePath fields are
 //     resolved against the file's directory.
 //  3. Environment variables, then flags (see Field).
 //  4. Validate, if *T is a Validator.

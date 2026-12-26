@@ -1,115 +1,97 @@
 # cfgfile
 
-Use cfgfile to load, validate, migrate and edit typed configuration in
-JWCC (JSON with comments and trailing commas). Requires Go 1.26 or later.
+**Read a JSON config file with comments into a Go struct, and write changes back
+without losing the user's comments and layout.**
 
-## Install
+Use it when your program has a config file that
+
+- people edit by hand and the program edits too, such as a settings page that
+  changes one value in a file full of notes;
+- also takes values from environment variables and flags;
+- should be reloaded while the program runs;
+- will change its shape over time, so that old files need a migration.
+
+It reads one format, JWCC: JSON with `//` and `/* */` comments and trailing
+commas. It does not read YAML or TOML, and one file holds everything: there are
+no includes. For a file that only the program reads and writes, `encoding/json`
+is enough.
+
+What you get:
+
+- A save writes only the members that changed. Comments, order, encoding and
+  line endings of the rest stay.
+- A save refuses to overwrite an edit that somebody else made since the file was
+  read (`ErrConflict`).
+- Files are replaced atomically, so a crash leaves the old or the new file.
+- Migrations work on the parsed file, so comments survive them too.
+- While watching, a broken edit is reported and the last valid value stays.
 
 ```sh
 go get github.com/djylb/cfgfile
 ```
 
-## Open and save a configuration
+Requires Go 1.26.
+
+## Example
 
 ```go
-type Config struct {
-    Port int `json:"port" doc:"HTTP port"`
+type AppConfig struct {
+	Listen string `doc:"address to listen on" json:"listen"`
+	Log    struct {
+		Level string `doc:"debug, info, warn or error" json:"level"`
+	} `json:"log"`
 }
 
-func (c *Config) Defaults() { c.Port = 8080 }
-
-func setPort(path string, port int) error {
-    f, err := cfgfile.Open[Config](path, nil)
-    if err != nil {
-        return err
-    }
-    cfg := f.Value()
-    cfg.Port = port
-    return f.Save(&cfg)
+func (c *AppConfig) Defaults() {
+	c.Listen = "127.0.0.1:8080"
+	c.Log.Level = "info"
 }
 ```
-
-Use `Load[Config]` when you only need the result of a read. `Open` keeps the
-last result and the baseline for edits. A missing file starts with defaults.
-Use `CreateFile[Config]` to create a documented template exclusively, or
-`Template[Config]` to get the template bytes. Treat `File.Result()` as
-read-only and copy maps or slices from `File.Value()` before editing them.
-
-Loading applies defaults, file contents, environment variables and flags
-in that order, then checks validation tags and calls `Validate() error`
-when implemented. Set `Options.EnvPrefix` to enable environment variables.
-Pass a parsed `flag.FlagSet` in `Options.Flags`; `DefineFlags[Config]` can
-register flags before parsing. Use `File.Source` to inspect a value's origin
-and `Redacted` before logging a configuration.
-
-Set `Options.Version` to require a version member and register each
-migration in `Options.Migrations` by its starting version. Enable
-`Options.Persist` to save migrations during loading and check
-`Result.Warnings` for persistence errors.
-
-## Edit and publish
-
-`File.Save` writes changed members and preserves untouched bytes, comments,
-encoding and line endings. Use `File.Update` to edit the syntax tree directly.
-Call `Reload` and reapply your edit after `ErrConflict`. Use
-`SaveOverridden` to explicitly write a changed value supplied by a flag or
-environment variable.
-
-Set `Options.LockWrites` for cooperating writers sharing a path.
-They wait for the advisory lock and leave its `.lock` file in place.
-Platforms without advisory locking skip that lock.
-
-Use `WriteFile` for complete byte slices and `WriteFileFunc` for streaming
-writes. They preserve an existing file's mode and follow a final native
-symbolic link. Use `WriteOptions.ReplacePermissions` with
-`WriteFileWithOptions` or `WriteFileFuncWithOptions` to apply the supplied
-mode and replace the final entry. If an atomic write returns
-`ErrNotDurable`, the new contents are visible and the directory sync failed.
-
-Set `Options.FS` for configuration operations and `WriteOptions.FS` for
-standalone atomic writes. With an injected filesystem, use slash-separated
-names relative to its root, such as `etc/app.jsonc`. The filesystem supplies
-read, create, lock, replace and sync operations and governs link resolution.
-Leave these fields nil to use native paths.
-
-## Watch for changes
-
-Call `f.Watch(ctx, cfgfile.WatchOptions[Config]{OnChange: onChange,
-OnError: onError})` to poll and debounce edits. Call `Watcher.Reload` to
-request an immediate reload. The latest valid value stays in effect after
-a read or validation error. Cancel the context or call `Close` to stop the
-watcher, and receive from `Done()` to wait for it to exit. Set
-`WatchOptions.Clock` to drive polling in tests.
-
-## Format and generate a schema
-
-```sh
-go run github.com/djylb/cfgfile/cmd/cfgfile-fmt -w app.jsonc
-go run github.com/djylb/cfgfile/cmd/cfgfile-schema -type Config -o app.schema.json
-```
-
-Set the configuration's `"$schema"` member to the schema's location for
-editor integration. For in-memory editing, use the `jwcc` package to
-parse, edit, pack, standardize or format a document.
-
-## Store application state
 
 ```go
-type Checkpoint struct {
-    Version int `json:"version"`
-    Offset  int `json:"offset"`
+f, err := cfgfile.Open[AppConfig](path, &cfgfile.Options{Version: 1})
+if err != nil {
+	fmt.Println(err)
+	return
 }
+cfg := f.Value()
+fmt.Println(cfg.Listen, cfg.Log.Level)
 
-func saveCheckpoint(root string, offset int) error {
-    dir := statefile.Open(statefile.OSFS{Root: root}, statefile.Options{})
-    return dir.PutSync("checkpoint.json", Checkpoint{Version: 1, Offset: offset}, 0o600)
+cfg.Log.Level = "debug"
+if err := f.Save(&cfg); err != nil { // everything else in the file stays
+	fmt.Println(err)
+	return
 }
 ```
 
-Use `Load("checkpoint.json", 1, &checkpoint)` to read a versioned value,
-or `ReadFile` and `WriteFile` for raw bytes. Use `Put` to queue updates and
-`Flush` to write them synchronously. To flush periodically, run `Run(ctx)`
-in a task your application owns. Paths are slash-separated and relative to
-the state directory. Use `Sub` for a directory view and `Cache` for
-disposable data. For exclusive access, call `Lock` and close the returned
-handle at the end of the operation; the lock file exists only while held.
+Values apply in this order, later ones winning: `Defaults`, the file, environment
+variables, flags. Then `Validate() error` runs if the type has it. The names
+follow the path in the file: `log.level` is the flag `-log.level` and, with
+`EnvPrefix: "APP_"`, the variable `APP_LOG_LEVEL`.
+
+## Packages and commands
+
+| You want | Take |
+| --- | --- |
+| a typed config file | `cfgfile` |
+| to parse and edit such JSON yourself | `cfgfile/jwcc` |
+| to keep program state, such as a checkpoint, in a directory | `cfgfile/statefile` |
+| to format config files | `go run github.com/djylb/cfgfile/cmd/cfgfile-fmt -w app.jsonc` |
+| completion and checks in an editor | `go run github.com/djylb/cfgfile/cmd/cfgfile-schema -type AppConfig -o app.schema.json` |
+
+## Good to know
+
+- A missing file is no error: you get the defaults. `CreateFile` writes a
+  commented template.
+- A member the struct does not have is an error, which catches typos. Set
+  `Options.Unknown` to get a warning instead.
+- `Value` returns a shallow copy. Copy maps and slices before you change them.
+- `Save` refuses to write a value that a flag or a variable supplied; use
+  `SaveOverridden` if you mean it.
+- Log `Redacted`, not the value, when fields hold secrets.
+
+See the [API reference](https://pkg.go.dev/github.com/djylb/cfgfile) for the rest.
+
+## License
+
+[Apache-2.0](LICENSE)

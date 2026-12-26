@@ -12,19 +12,19 @@ import (
 	"github.com/djylb/cfgfile/jwcc"
 )
 
-type ExampleConfig struct {
+type AppConfig struct {
 	Listen string `doc:"address to listen on" json:"listen"`
 	Log    struct {
 		Level string `doc:"debug, info, warn or error" json:"level"`
 	} `json:"log"`
 }
 
-func (c *ExampleConfig) Defaults() {
+func (c *AppConfig) Defaults() {
 	c.Listen = "127.0.0.1:8080"
 	c.Log.Level = "info"
 }
 
-func (c *ExampleConfig) Validate() error {
+func (c *AppConfig) Validate() error {
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
 		return nil
@@ -48,7 +48,7 @@ func ExampleOpen() {
 }
 `), 0o600)
 
-	f, err := cfgfile.Open[ExampleConfig](path, &cfgfile.Options{Version: 1})
+	f, err := cfgfile.Open[AppConfig](path, &cfgfile.Options{Version: 1})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -81,12 +81,12 @@ func ExampleDefineFlags() {
 	fs := flag.NewFlagSet("app", flag.ContinueOnError)
 	config := fs.String("config", "app.jsonc", "configuration file")
 	o := &cfgfile.Options{EnvPrefix: "APP_", Flags: fs}
-	if err := cfgfile.DefineFlags[ExampleConfig](fs, o); err != nil {
+	if err := cfgfile.DefineFlags[AppConfig](fs, o); err != nil {
 		fmt.Println(err)
 		return
 	}
 	_ = fs.Parse([]string{"-log.level=warn"})
-	r, err := cfgfile.Load[ExampleConfig](filepath.Join(os.TempDir(), "missing", *config), o)
+	r, err := cfgfile.Load[AppConfig](filepath.Join(os.TempDir(), "missing", *config), o)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -113,7 +113,7 @@ func ExampleMigration() {
 		},
 		Persist: true,
 	}
-	r, err := cfgfile.Load[ExampleConfig](path, o)
+	r, err := cfgfile.Load[AppConfig](path, o)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -134,15 +134,15 @@ func ExampleFile_Watch() {
 	path := filepath.Join(dir, "app.jsonc")
 	_ = os.WriteFile(path, []byte(`{"listen": ":80"}`), 0o600)
 
-	f, err := cfgfile.Open[ExampleConfig](path, nil)
+	f, err := cfgfile.Open[AppConfig](path, nil)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	changes := make(chan cfgfile.Change[ExampleConfig], 1)
-	w, err := f.Watch(context.Background(), cfgfile.WatchOptions[ExampleConfig]{
+	changes := make(chan cfgfile.Change[AppConfig], 1)
+	w, err := f.Watch(context.Background(), cfgfile.WatchOptions[AppConfig]{
 		Interval: 10 * time.Millisecond,
-		OnChange: func(c cfgfile.Change[ExampleConfig]) { changes <- c },
+		OnChange: func(c cfgfile.Change[AppConfig]) { changes <- c },
 	})
 	if err != nil {
 		fmt.Println(err)
@@ -157,7 +157,7 @@ func ExampleFile_Watch() {
 
 // Template writes every member with its default and documentation.
 func ExampleTemplate() {
-	b, _ := cfgfile.Template[ExampleConfig](&cfgfile.Options{Version: 1})
+	b, _ := cfgfile.Template[AppConfig](&cfgfile.Options{Version: 1})
 	fmt.Print(string(b))
 	// Output:
 	// {
@@ -184,7 +184,7 @@ func ExampleFile_Source() {
 	_ = os.WriteFile(path, []byte("{\n  \"listen\": \":80\"\n}\n"), 0o600)
 
 	env := map[string]string{"APP_LOG_LEVEL": "debug"}
-	f, err := cfgfile.Open[ExampleConfig](path, &cfgfile.Options{
+	f, err := cfgfile.Open[AppConfig](path, &cfgfile.Options{
 		EnvPrefix: "APP_",
 		LookupEnv: func(k string) (string, bool) { v, ok := env[k]; return v, ok },
 	})
