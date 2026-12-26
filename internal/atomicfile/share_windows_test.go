@@ -122,3 +122,12 @@ func put(s string) func(io.Writer) error {
 		return err
 	}
 }
+
+func TestReplaceDenied(t *testing.T) {
+	err := retryReplace("config", func() error {
+		return &os.PathError{Op: "rename", Path: "config", Err: syscall.ERROR_ACCESS_DENIED}
+	}, func(time.Duration) {})
+	if !errors.Is(err, syscall.ERROR_ACCESS_DENIED) || !strings.Contains(err.Error(), "permissions") {
+		t.Fatalf("access denial reported as a sharing violation: %v", err)
+	}
+}

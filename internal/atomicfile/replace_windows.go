@@ -28,6 +28,9 @@ func retryReplace(name string, replace func() error, sleep func(time.Duration)) 
 			return err
 		}
 		if waited >= ReplaceRetry {
+			if errors.Is(err, syscall.ERROR_ACCESS_DENIED) {
+				return fmt.Errorf("cfgfile: cannot replace %s, check permissions or whether another program holds it open: %w", name, err)
+			}
 			return fmt.Errorf("cfgfile: cannot replace %s, another program holds it open: %w", name, err)
 		}
 		d := wait.Next()
