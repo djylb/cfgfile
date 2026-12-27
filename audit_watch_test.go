@@ -2,6 +2,7 @@ package cfgfile_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -64,6 +65,37 @@ func TestAuditWatchDebouncesEveryObservedWrite(t *testing.T) {
 			}
 		default:
 			t.Fatal("no reload after the quiet period")
+		}
+	})
+}
+
+func TestWatchRemovalBeforeStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := write(t, v2)
+		f, err := cfgfile.Open[Config](path, opts())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		clock := timeshim.NewFake(time.Now())
+		var got error
+		w, err := f.Watch(t.Context(), cfgfile.WatchOptions[Config]{
+			Clock: clock, Interval: time.Second, Debounce: time.Millisecond,
+			OnError: func(err error) { got = err },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { w.Close(); <-w.Done() }()
+		synctest.Wait()
+		clock.Advance(time.Second)
+		synctest.Wait()
+		clock.Advance(time.Millisecond)
+		synctest.Wait()
+		if !errors.Is(got, cfgfile.ErrRemoved) {
+			t.Fatalf("removal: %v", got)
 		}
 	})
 }

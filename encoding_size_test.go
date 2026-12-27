@@ -2,6 +2,7 @@ package cfgfile_test
 
 import (
 	"bytes"
+	"math"
 	"testing"
 
 	"github.com/djylb/cfgfile"
@@ -17,6 +18,14 @@ func TestToJSONLargeContent(t *testing.T) {
 		t.Fatal(len(out), err)
 	}
 	if _, err := cfgfile.Format(raw, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadMaxSize(t *testing.T) {
+	o := opts()
+	o.Limits = &jwcc.Limits{MaxSize: math.MaxInt}
+	if _, err := cfgfile.Load[Config](write(t, v2), o); err != nil {
 		t.Fatal(err)
 	}
 }

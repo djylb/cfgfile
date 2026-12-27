@@ -76,6 +76,7 @@ func (f *File[T]) Watch(ctx context.Context, wo WatchOptions[T]) (*Watcher, erro
 		return nil, errors.New("cfgfile: file is already watched")
 	}
 	f.watching = true
+	initial := f.snap.exists
 	f.mu.Unlock()
 	if wo.Interval <= 0 {
 		wo.Interval = 2 * time.Second
@@ -88,10 +89,9 @@ func (f *File[T]) Watch(ctx context.Context, wo WatchOptions[T]) (*Watcher, erro
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	w := &Watcher{reload: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
-	p := &poller[T]{f: f, w: w, wo: wo}
-	if f.o.FS == nil {
-		p.stat, _ = os.Stat(f.path)
-	}
+	// The file may have changed or disappeared since Open. Compare the
+	// first poll with the loaded content before relying on metadata.
+	p := &poller[T]{f: f, w: w, wo: wo, initial: initial}
 	go p.run(ctx)
 	return w, nil
 }
@@ -129,10 +129,11 @@ func (w *Watcher) begin() bool {
 }
 
 type poller[T any] struct {
-	f    *File[T]
-	w    *Watcher
-	wo   WatchOptions[T]
-	stat fs.FileInfo // owned by the goroutine
+	f       *File[T]
+	w       *Watcher
+	wo      WatchOptions[T]
+	initial bool
+	stat    fs.FileInfo // owned by the goroutine
 }
 
 func (p *poller[T]) run(ctx context.Context) {
@@ -159,6 +160,8 @@ func (p *poller[T]) run(ctx context.Context) {
 			p.check(true)
 		case <-tick.C:
 			moved, recent := p.changed()
+			moved = moved || p.initial
+			p.initial = false
 			switch {
 			case !pending && (moved || recent):
 				pending, rounds = true, 0

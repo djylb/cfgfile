@@ -23,7 +23,7 @@ func TestReplaceRetry(t *testing.T) {
 		release   bool
 	}{
 		{name: "release", release: true, intervals: []int{5, 10}},
-		{name: "budget", intervals: []int{5, 10, 20, 40, 80, 160, 200, 200, 200, 200}},
+		{name: "budget", intervals: []int{5, 10, 20, 40, 80, 160, 200, 200, 200, 85}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

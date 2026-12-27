@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -135,7 +136,8 @@ func readFile(path string, o *Options) (_ []byte, err error) {
 	if o != nil && o.Limits != nil && o.Limits.MaxSize > 0 {
 		limit = int64(o.Limits.MaxSize)
 	}
-	limit = 2*limit + 2 // UTF-16 with its byte order mark
+	// Allow for UTF-16, its byte order mark and the extra byte read below.
+	limit = 2*min(limit, (math.MaxInt64-3)/2) + 2
 	o = orDefault(o)
 	f, err := openRead(path, o)
 	if err != nil {

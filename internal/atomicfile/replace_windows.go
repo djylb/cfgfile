@@ -33,7 +33,7 @@ func retryReplace(name string, replace func() error, sleep func(time.Duration)) 
 			}
 			return fmt.Errorf("cfgfile: cannot replace %s, another program holds it open: %w", name, err)
 		}
-		d := wait.Next()
+		d := min(wait.Next(), ReplaceRetry-waited)
 		sleep(d)
 		waited += d
 	}
