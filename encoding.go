@@ -103,7 +103,7 @@ func Format(raw []byte, o *jwcc.FormatOptions) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := jwcc.Parse(text, nil)
+	v, err := jwcc.ParseValue(text)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +117,7 @@ func ToJSON(raw []byte, indent string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := jwcc.Parse(text, nil)
+	v, err := jwcc.ParseValue(text)
 	if err != nil {
 		return nil, err
 	}
